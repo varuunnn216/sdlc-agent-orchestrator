@@ -55,7 +55,7 @@ Recorded from [`evals/results/latest.md`](evals/results/latest.md) (dry-run, iso
    ```bash
    cp .env.example .env
    ```
-   Env vars in `.env.example`: `LLM_PROVIDER_ORDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `CEREBRAS_API_KEY`, `CEREBRAS_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `ALLOW_REAL_PR`, `DEMO_MAX_RUNS_PER_IP_PER_DAY`, `DEMO_MAX_GLOBAL_RUNS_PER_DAY`.
+   Env vars in `.env.example`: `LLM_PROVIDER_ORDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `CEREBRAS_API_KEY`, `CEREBRAS_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BASE_BRANCH`, `ALLOW_REAL_PR`, `DEMO_MAX_RUNS_PER_IP_PER_DAY`, `DEMO_MAX_GLOBAL_RUNS_PER_DAY`.
 
 3. **Start backend & UI:**
    ```bash

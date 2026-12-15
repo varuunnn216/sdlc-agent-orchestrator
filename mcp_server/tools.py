@@ -27,6 +27,9 @@ class MCPConfig:
     github_repo: str = field(
         default_factory=lambda: os.getenv("GITHUB_REPO", "varuunnn216/sdlc-agent-orchestrator")
     )
+    github_base_branch: str = field(
+        default_factory=lambda: os.getenv("GITHUB_BASE_BRANCH", "main")
+    )
     dry_run: bool = field(
         default_factory=lambda: os.getenv("DRY_RUN", "false").lower() == "true"
     )
@@ -216,7 +219,7 @@ def open_pr(
             "Authorization": f"Bearer {cfg.github_token}",
             "Accept": "application/vnd.github+json",
         },
-        json={"title": title, "head": branch, "base": "main", "body": body},
+        json={"title": title, "head": branch, "base": cfg.github_base_branch, "body": body},
         timeout=30.0,
     )
     response.raise_for_status()

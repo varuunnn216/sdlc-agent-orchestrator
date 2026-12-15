@@ -162,3 +162,18 @@ def test_open_pr_dry_run_and_real_api(scoped_config: MCPConfig) -> None:
         assert created["dry_run"] is False
         assert created["pr_number"] == 42
         mock_post.assert_called_once()
+        assert mock_post.call_args.kwargs["json"]["base"] == "main"
+
+    develop_cfg = MCPConfig(
+        workdir=scoped_config.workdir,
+        github_token="fake-token",
+        github_base_branch="develop",
+        dry_run=False,
+    )
+    with (
+        patch("mcp_server.tools.subprocess.run") as mock_sub,
+        patch("mcp_server.tools.httpx.post", return_value=mock_resp) as mock_post,
+    ):
+        mock_sub.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        open_pr("fix/bug-1", "Fix BUG-1", "body", dry_run=False, config=develop_cfg)
+        assert mock_post.call_args.kwargs["json"]["base"] == "develop"
