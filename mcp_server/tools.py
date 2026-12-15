@@ -132,19 +132,36 @@ def run_tests(config: MCPConfig | None = None, timeout: int = 60) -> dict[str, A
         "CI": "true",
     }
 
-    result = subprocess.run(
-        ["npm", "test"],
-        cwd=cfg.workdir,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["npm", "test"],
+            cwd=cfg.workdir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # Report a hung test run as a normal failure so the agent can react to it
+        # instead of the whole run aborting on an exception.
+        partial = "\n".join(
+            part.decode() if isinstance(part, bytes) else part
+            for part in (exc.stdout, exc.stderr)
+            if part
+        ).strip()
+        return {
+            "passed": False,
+            "returncode": None,
+            "timed_out": True,
+            "output": f"Test run timed out after {timeout}s.\n{partial}".strip(),
+        }
+
     output = (result.stdout + "\n" + result.stderr).strip()
     return {
         "passed": result.returncode == 0,
         "returncode": result.returncode,
+        "timed_out": False,
         "output": output,
     }
 

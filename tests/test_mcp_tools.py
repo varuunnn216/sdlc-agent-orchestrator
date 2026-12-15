@@ -116,6 +116,19 @@ def test_run_tests_pass_and_fail(scoped_config: MCPConfig) -> None:
         assert "1 failed" in res["output"]
 
 
+def test_run_tests_timeout_reported_as_failure(scoped_config: MCPConfig) -> None:
+    with patch("mcp_server.tools.subprocess.run") as mock_run:
+        mock_run.side_effect = subprocess.TimeoutExpired(
+            cmd=["npm", "test"], timeout=5, output="RUN  v1.6.0", stderr=None
+        )
+        res = run_tests(config=scoped_config, timeout=5)
+    assert res["passed"] is False
+    assert res["timed_out"] is True
+    assert res["returncode"] is None
+    assert "timed out after 5s" in res["output"]
+    assert "RUN  v1.6.0" in res["output"]
+
+
 def test_open_pr_dry_run_and_real_api(scoped_config: MCPConfig) -> None:
     dry = open_pr(
         branch="fix/bug-1",
