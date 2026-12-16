@@ -55,3 +55,21 @@ def test_evaluate_case_isolated_workdir_and_report(tmp_path: Path) -> None:
     assert "1/2 (50.0%)" in report
     assert "STORY-10" in report
     assert "Tests failed after 2 retries." in report
+
+
+def test_pacer_limits_fall_back_on_invalid_env(monkeypatch) -> None:
+    from evals.run import ProviderPacer
+
+    monkeypatch.setenv("GROQ_RPM", "not-a-number")
+    monkeypatch.setenv("GROQ_TPM", "12000.0")
+    rpm, tpm = ProviderPacer()._limits("groq")
+    assert rpm == 30
+    assert tpm == 12_000
+
+
+def test_pacer_limits_are_clamped_to_safe_minimums(monkeypatch) -> None:
+    from evals.run import ProviderPacer
+
+    monkeypatch.setenv("OLLAMA_RPM", "0")
+    monkeypatch.setenv("OLLAMA_TPM", "10")
+    assert ProviderPacer()._limits("ollama") == (1, 1000)
