@@ -38,6 +38,18 @@ DEFAULT_PROVIDER_LIMITS: dict[str, tuple[int, int]] = {
 }
 
 
+def _env_int(name: str, default: int) -> int:
+    """Read an int env var, falling back to the default on a missing or malformed value."""
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return int(float(raw.strip()))
+    except ValueError:
+        print(f"[evals] ignoring invalid {name}={raw!r}; using {default}", file=sys.stderr)
+        return default
+
+
 class ProviderPacer:
     """Sliding-window RPM and TPM pacer per provider."""
 
@@ -46,8 +58,8 @@ class ProviderPacer:
 
     def _limits(self, provider: str) -> tuple[int, int]:
         default_rpm, default_tpm = DEFAULT_PROVIDER_LIMITS.get(provider, (10, 60_000))
-        rpm = int(os.getenv(f"{provider.upper()}_RPM", str(default_rpm)))
-        tpm = int(os.getenv(f"{provider.upper()}_TPM", str(default_tpm)))
+        rpm = _env_int(f"{provider.upper()}_RPM", default_rpm)
+        tpm = _env_int(f"{provider.upper()}_TPM", default_tpm)
         return max(1, rpm), max(1000, tpm)
 
     def pace(self, provider: str, est_tokens: int = 4_000) -> None:
