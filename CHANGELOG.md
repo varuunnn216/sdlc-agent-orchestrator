@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- Eval runner now falls back to default rate limits when `*_RPM` / `*_TPM` env vars are malformed, instead of crashing.
 - Added `.github/ISSUE_TEMPLATE/bug_report.md` and `.github/CODEOWNERS`.
 
 ## 2026-11-19
