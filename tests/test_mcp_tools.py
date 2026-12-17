@@ -177,3 +177,25 @@ def test_open_pr_dry_run_and_real_api(scoped_config: MCPConfig) -> None:
         mock_sub.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         open_pr("fix/bug-1", "Fix BUG-1", "body", dry_run=False, config=develop_cfg)
         assert mock_post.call_args.kwargs["json"]["base"] == "develop"
+
+
+@pytest.mark.parametrize("raw", ["1", "true", "TRUE", " yes ", "on"])
+def test_dry_run_env_accepts_common_truthy_values(raw: str, monkeypatch) -> None:
+    monkeypatch.setenv("DRY_RUN", raw)
+    assert MCPConfig().dry_run is True
+
+
+@pytest.mark.parametrize("raw", ["", "0", "false", "no"])
+def test_dry_run_env_falsy_values(raw: str, monkeypatch) -> None:
+    monkeypatch.setenv("DRY_RUN", raw)
+    assert MCPConfig().dry_run is False
+
+
+def test_mcp_server_open_pr_defers_to_dry_run_env(monkeypatch) -> None:
+    from mcp_server import server
+
+    monkeypatch.setenv("DRY_RUN", "1")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    result = server.open_pr(branch="fix/x", title="Fix x", body="")
+    assert result["dry_run"] is True
+    assert result["status"] == "simulated"

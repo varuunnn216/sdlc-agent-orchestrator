@@ -31,7 +31,7 @@ class MCPConfig:
         default_factory=lambda: os.getenv("GITHUB_BASE_BRANCH", "main")
     )
     dry_run: bool = field(
-        default_factory=lambda: os.getenv("DRY_RUN", "false").lower() == "true"
+        default_factory=lambda: os.getenv("DRY_RUN", "").strip().lower() in {"1", "true", "yes", "on"}
     )
 
 

@@ -42,8 +42,11 @@ def run_tests() -> dict[str, Any]:
 
 
 @mcp.tool()
-def open_pr(branch: str, title: str, body: str, dry_run: bool = False) -> dict[str, Any]:
-    """Open a GitHub pull request (or simulate in dry-run mode)."""
+def open_pr(branch: str, title: str, body: str, dry_run: bool | None = None) -> dict[str, Any]:
+    """Open a GitHub pull request (or simulate in dry-run mode).
+
+    When `dry_run` is omitted, the server's DRY_RUN environment setting decides.
+    """
     return tools.open_pr(branch=branch, title=title, body=body, dry_run=dry_run)
 
 
