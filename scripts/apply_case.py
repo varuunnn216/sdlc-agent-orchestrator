@@ -26,8 +26,10 @@ def load_work_items() -> dict[str, dict]:
 def apply_case(case_id: str, workdir: Path = DEFAULT_WORKDIR) -> dict:
     """Create a clean working copy and apply the given bug patch or story test."""
     items = load_work_items()
+    case_id = case_id.strip().upper()
     if case_id not in items:
-        raise ValueError(f"Unknown case ID: {case_id}")
+        known = ", ".join(sorted(items))
+        raise ValueError(f"Unknown case ID: {case_id}. Known IDs: {known}")
 
     item = items[case_id]
     reset_workdir(workdir, init_git=True)
