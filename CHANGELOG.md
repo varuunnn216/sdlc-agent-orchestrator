@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- MCP `get_work_item` now matches IDs regardless of case or surrounding whitespace (e.g. `bug-2`) and lists the known IDs when one isn't found.
 - MCP server `open_pr` now honours `DRY_RUN` (accepting `1`/`true`/`yes`/`on`) when the caller omits `dry_run`, instead of always opening a real PR.
 - Pinned `mcp<2`: 2.x removed `mcp.server.fastmcp`, which broke the MCP server on fresh installs.
 - `scripts/apply_case.py` accepts case IDs in any case (e.g. `bug-1`) and lists the known IDs when one isn't found.
