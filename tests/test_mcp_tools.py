@@ -51,6 +51,18 @@ def test_list_and_get_work_items() -> None:
         get_work_item("NOPE-999")
 
 
+@pytest.mark.parametrize("raw", ["bug-2", " BUG-2 ", "Bug-2\n"])
+def test_get_work_item_normalizes_id(raw: str) -> None:
+    assert get_work_item(raw)["id"] == "BUG-2"
+
+
+def test_get_work_item_not_found_lists_known_ids() -> None:
+    with pytest.raises(ValueError, match="Known IDs:") as excinfo:
+        get_work_item("BUG-99")
+    assert "BUG-1" in str(excinfo.value)
+    assert "STORY-10" in str(excinfo.value)
+
+
 def test_read_and_write_file_within_scope(scoped_config: MCPConfig) -> None:
     content = read_file("src/App.tsx", config=scoped_config)
     assert "function App" in content
