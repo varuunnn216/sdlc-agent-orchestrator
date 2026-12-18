@@ -90,12 +90,15 @@ def list_work_items(
 
 
 def get_work_item(item_id: str, config: MCPConfig | None = None) -> dict[str, Any]:
-    """Return a single backlog work item by ID."""
+    """Return a single backlog work item by ID (case- and whitespace-insensitive)."""
     cfg = config or MCPConfig()
-    for item in _load_all_items(cfg.repo_root):
-        if item.get("id") == item_id:
+    wanted = (item_id or "").strip().upper()
+    items = _load_all_items(cfg.repo_root)
+    for item in items:
+        if str(item.get("id", "")).upper() == wanted:
             return _sanitize_item(item)
-    raise ValueError(f"Work item not found: {item_id}")
+    known = ", ".join(str(i.get("id")) for i in items)
+    raise ValueError(f"Work item not found: {item_id!r}. Known IDs: {known}")
 
 
 def read_file(path: str, config: MCPConfig | None = None) -> str:
