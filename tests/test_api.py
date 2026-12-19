@@ -144,3 +144,22 @@ def test_demo_status_and_rate_limit_guardrails(tmp_path: Path, monkeypatch) -> N
 
     after_res = client.get("/api/demo-status").json()
     assert after_res["ip_remaining"] == 0
+
+
+def test_demo_limits_fall_back_on_malformed_env(monkeypatch) -> None:
+    from api.main import _global_daily_limit, _ip_daily_limit
+
+    monkeypatch.setenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", "five")
+    monkeypatch.setenv("DEMO_MAX_GLOBAL_RUNS_PER_DAY", " ")
+    assert _ip_daily_limit() == 5
+    assert _global_daily_limit() == 50
+
+    monkeypatch.setenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", " 0 ")
+    monkeypatch.setenv("DEMO_MAX_GLOBAL_RUNS_PER_DAY", "12")
+    assert _ip_daily_limit() == 1
+    assert _global_daily_limit() == 12
+
+    client = TestClient(app)
+    monkeypatch.setenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", "lots")
+    resp = client.get("/api/demo-status")
+    assert resp.status_code == 200

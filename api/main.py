@@ -135,12 +135,26 @@ def _today_key() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
+def _env_limit(name: str, default: int) -> int:
+    """Read a positive daily limit, falling back to `default` if unset or malformed."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        logging.getLogger("api.main").warning(
+            "Ignoring invalid %s=%r; using default %d", name, raw, default
+        )
+        return default
+
+
 def _ip_daily_limit() -> int:
-    return max(1, int(os.getenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", "5")))
+    return _env_limit("DEMO_MAX_RUNS_PER_IP_PER_DAY", 5)
 
 
 def _global_daily_limit() -> int:
-    return max(1, int(os.getenv("DEMO_MAX_GLOBAL_RUNS_PER_DAY", "50")))
+    return _env_limit("DEMO_MAX_GLOBAL_RUNS_PER_DAY", 50)
 
 
 def _allow_real_pr() -> bool:
