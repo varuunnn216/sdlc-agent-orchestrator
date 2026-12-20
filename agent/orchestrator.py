@@ -140,13 +140,29 @@ def _get_git_diff(workdir: Path) -> str:
     return res.stdout
 
 
-def _execute_tool(name: str, tool_input: dict[str, Any], mcp_cfg: MCPConfig) -> Any:
+def _str_arg(name: str, tool_input: dict[str, Any] | None, key: str) -> str:
+    """Fetch a required string argument, raising ValueError (reported back to the model)."""
+    value = (tool_input or {}).get(key)
+    if not isinstance(value, str):
+        got = "missing" if value is None else type(value).__name__
+        # ValueError, not TypeError: the agent loops catch ValueError as a tool error.
+        raise ValueError(f"{name}: argument '{key}' must be a string (got {got}).")  # noqa: TRY004
+    return value
+
+
+def _execute_tool(name: str, tool_input: dict[str, Any] | None, mcp_cfg: MCPConfig) -> Any:
+    # Malformed model tool calls raise ValueError so callers report them to the
+    # model as a tool error, instead of a KeyError/TypeError aborting the run.
     if name == "get_work_item":
-        return get_work_item(tool_input["id"], config=mcp_cfg)
+        return get_work_item(_str_arg(name, tool_input, "id"), config=mcp_cfg)
     if name == "read_file":
-        return read_file(tool_input["path"], config=mcp_cfg)
+        return read_file(_str_arg(name, tool_input, "path"), config=mcp_cfg)
     if name == "write_file":
-        return write_file(tool_input["path"], tool_input["content"], config=mcp_cfg)
+        return write_file(
+            _str_arg(name, tool_input, "path"),
+            _str_arg(name, tool_input, "content"),
+            config=mcp_cfg,
+        )
     if name == "run_tests":
         return run_tests(config=mcp_cfg)
     raise ValueError(f"Unknown tool: {name}")
