@@ -107,7 +107,12 @@ def read_file(path: str, config: MCPConfig | None = None) -> str:
     target = resolve_scoped_path(cfg.workdir, path)
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"File not found: {path}")
-    return target.read_text(encoding="utf-8")
+    try:
+        return target.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"Cannot read {path}: not a UTF-8 text file (invalid byte at offset {exc.start})."
+        ) from exc
 
 
 def write_file(
@@ -116,6 +121,8 @@ def write_file(
     """Write UTF-8 content to a file inside the working copy."""
     cfg = config or MCPConfig()
     target = resolve_scoped_path(cfg.workdir, path)
+    if target.is_dir():
+        raise ValueError(f"Cannot write {path}: it is a directory, not a file.")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return {"path": path, "bytes_written": len(content.encode("utf-8"))}

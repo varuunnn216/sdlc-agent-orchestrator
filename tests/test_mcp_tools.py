@@ -72,6 +72,19 @@ def test_read_and_write_file_within_scope(scoped_config: MCPConfig) -> None:
     assert read_file("src/utils/newHelper.ts", config=scoped_config) == "export const x = 1;\n"
 
 
+def test_read_non_utf8_file_reports_clear_error(scoped_config: MCPConfig) -> None:
+    (scoped_config.workdir / "src" / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\xff")
+    with pytest.raises(ValueError, match=r"Cannot read src/logo.png: not a UTF-8 text file"):
+        read_file("src/logo.png", config=scoped_config)
+
+
+@pytest.mark.parametrize("dir_path", [".", "src"])
+def test_write_file_rejects_directory_target(scoped_config: MCPConfig, dir_path: str) -> None:
+    with pytest.raises(ValueError, match="is a directory"):
+        write_file(dir_path, "x", config=scoped_config)
+    assert (scoped_config.workdir / "src" / "App.tsx").exists()
+
+
 @pytest.mark.parametrize(
     "bad_path",
     [
