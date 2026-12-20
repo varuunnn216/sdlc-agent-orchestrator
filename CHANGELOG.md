@@ -3,6 +3,8 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- Agent runs no longer crash when the model sends a tool call with a missing or non-string argument; the error is reported back to the model instead.
+- MCP `read_file` / `write_file` now give clear errors for non-UTF-8 files and directory targets.
 - Malformed `DEMO_MAX_RUNS_PER_IP_PER_DAY` / `DEMO_MAX_GLOBAL_RUNS_PER_DAY` values now fall back to the defaults (5 / 50) with a warning instead of failing every demo request.
 - MCP `get_work_item` now matches IDs regardless of case or surrounding whitespace (e.g. `bug-2`) and lists the known IDs when one isn't found.
 - MCP server `open_pr` now honours `DRY_RUN` (accepting `1`/`true`/`yes`/`on`) when the caller omits `dry_run`, instead of always opening a real PR.
