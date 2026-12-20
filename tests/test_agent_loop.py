@@ -193,3 +193,47 @@ def test_agent_stops_after_max_test_retries(git_workdir: Path, tmp_path: Path) -
     assert state.status == "failed"
     assert state.tool_calls == 3  # 1 initial + 2 retries
     assert "2 retries" in (state.error or "")
+
+
+def test_malformed_tool_arguments_are_reported_not_fatal(
+    git_workdir: Path, tmp_path: Path
+) -> None:
+    log_dir = tmp_path / "logs"
+    client = FakeAnthropic(
+        [
+            FakeResponse(
+                content=[FakeBlock(type="text", text="1. Fix cart.ts\n2. Run tests")],
+                usage=FakeUsage(10, 10),
+                stop_reason="end_turn",
+            ),
+            FakeResponse(
+                content=[
+                    # Missing 'content' and a non-string path: both used to raise
+                    # KeyError/TypeError and abort the run.
+                    FakeBlock(type="tool_use", id="t1", name="write_file", input={"path": "src/utils/cart.ts"}),
+                    FakeBlock(type="tool_use", id="t2", name="read_file", input={"path": 42}),
+                    FakeBlock(
+                        type="tool_use",
+                        id="t3",
+                        name="write_file",
+                        input={"path": "src/utils/cart.ts", "content": "export const x = 2;\n"},
+                    ),
+                    FakeBlock(type="tool_use", id="t4", name="run_tests", input={}),
+                ],
+                usage=FakeUsage(10, 10),
+                stop_reason="end_turn",
+            ),
+        ]
+    )
+
+    cfg = AgentConfig(workdir=git_workdir, log_dir=log_dir, dry_run=True)
+    with patch("agent.orchestrator.run_tests", return_value={"passed": True, "returncode": 0, "output": "ok"}):
+        state = run_agent("BUG-1", config=cfg, client=client)
+
+    assert state.status == "awaiting_approval"
+    assert "+export const x = 2;" in state.diff
+
+    steps = json.loads((log_dir / f"{state.run_id}.json").read_text(encoding="utf-8"))["steps"]
+    errors = [s["result"]["error"] for s in steps if isinstance(s["result"], dict) and "error" in s["result"]]
+    assert "write_file: argument 'content' must be a string (got missing)." in errors
+    assert "read_file: argument 'path' must be a string (got int)." in errors
