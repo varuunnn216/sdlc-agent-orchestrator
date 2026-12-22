@@ -81,3 +81,23 @@ def test_pacer_limits_fall_back_on_infinite_env(monkeypatch) -> None:
     monkeypatch.setenv("CEREBRAS_RPM", "inf")
     monkeypatch.setenv("CEREBRAS_TPM", "-inf")
     assert ProviderPacer()._limits("cerebras") == (5, 30_000)
+
+
+def test_cli_rejects_non_positive_counts(capsys) -> None:
+    import pytest
+
+    from evals.run import build_arg_parser
+
+    parser = build_arg_parser()
+    cases = (
+        ("--limit", "-1", "must be at least 1"),
+        ("--passes", "0", "must be at least 1"),
+        ("--budget", "abc", "expected a whole number"),
+    )
+    for flag, value, message in cases:
+        with pytest.raises(SystemExit):
+            parser.parse_args([flag, value])
+        assert message in capsys.readouterr().err
+
+    args = parser.parse_args(["--limit", "3", "--passes", "2", "--budget", "1"])
+    assert (args.limit, args.passes, args.budget) == (3, 2, 1)

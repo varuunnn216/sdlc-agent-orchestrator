@@ -320,16 +320,31 @@ def render_report(outcomes: list[CaseOutcome], model: str = "multi-provider") ->
     return "\n".join(lines)
 
 
-def main() -> None:
-    load_dotenv()
+def _positive_int(value: str) -> int:
+    """argparse type for counts that must be at least 1."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run SDLC Agent Orchestrator evals")
     parser.add_argument("--case", help="Run only a single case ID (e.g., BUG-6 smoke test)")
-    parser.add_argument("--limit", type=int, help="Run only the first N cases")
-    parser.add_argument("--passes", type=int, default=1, help="Number of passes per case")
-    parser.add_argument("--budget", type=int, help="Max cases to run in this invocation (implies --resume)")
+    parser.add_argument("--limit", type=_positive_int, help="Run only the first N cases")
+    parser.add_argument("--passes", type=_positive_int, default=1, help="Number of passes per case")
+    parser.add_argument("--budget", type=_positive_int, help="Max cases to run in this invocation (implies --resume)")
     parser.add_argument("--keep-workdirs", action="store_true", help="Keep isolated working copies")
     parser.add_argument("--resume", action="store_true", help="Resume from evals/results/progress.json")
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    load_dotenv()
+    args = build_arg_parser().parse_args()
 
     configured = [p for p in get_provider_order() if is_provider_configured(p)]
     if not configured:
