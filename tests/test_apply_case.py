@@ -11,7 +11,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from apply_case import apply_case  # noqa: E402
+from apply_case import apply_case
 
 
 def test_unknown_case_lists_known_ids(tmp_path: Path) -> None:
