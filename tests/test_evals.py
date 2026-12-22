@@ -73,3 +73,11 @@ def test_pacer_limits_are_clamped_to_safe_minimums(monkeypatch) -> None:
     monkeypatch.setenv("OLLAMA_RPM", "0")
     monkeypatch.setenv("OLLAMA_TPM", "10")
     assert ProviderPacer()._limits("ollama") == (1, 1000)
+
+
+def test_pacer_limits_fall_back_on_infinite_env(monkeypatch) -> None:
+    from evals.run import ProviderPacer
+
+    monkeypatch.setenv("CEREBRAS_RPM", "inf")
+    monkeypatch.setenv("CEREBRAS_TPM", "-inf")
+    assert ProviderPacer()._limits("cerebras") == (5, 30_000)

@@ -45,7 +45,8 @@ def _env_int(name: str, default: int) -> int:
         return default
     try:
         return int(float(raw.strip()))
-    except ValueError:
+    except (ValueError, OverflowError):
+        # OverflowError covers "inf"/"-inf", which float() accepts but int() can't convert.
         print(f"[evals] ignoring invalid {name}={raw!r}; using {default}", file=sys.stderr)
         return default
 

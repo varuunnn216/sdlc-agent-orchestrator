@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- Eval runner no longer crashes when a `*_RPM` / `*_TPM` env var is set to `inf`; it falls back to the default limit like other invalid values.
 - Agent runs no longer crash when the model sends a tool call with a missing or non-string argument; the error is reported back to the model instead.
 - MCP `read_file` / `write_file` now give clear errors for non-UTF-8 files and directory targets.
 - Malformed `DEMO_MAX_RUNS_PER_IP_PER_DAY` / `DEMO_MAX_GLOBAL_RUNS_PER_DAY` values now fall back to the defaults (5 / 50) with a warning instead of failing every demo request.
