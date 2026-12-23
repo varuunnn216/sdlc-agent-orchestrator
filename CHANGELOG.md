@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `scripts/reset.py` now refuses a `--workdir` that is, contains or sits inside `sample-app/`, instead of deleting the sample app source.
 - `evals/run.py` now rejects zero, negative or non-numeric `--limit` / `--passes` / `--budget` values (a negative `--limit` used to silently drop cases from the end).
 - Eval runner no longer crashes when a `*_RPM` / `*_TPM` env var is set to `inf`; it falls back to the default limit like other invalid values.
 - Agent runs no longer crash when the model sends a tool call with a missing or non-string argument; the error is reported back to the model instead.

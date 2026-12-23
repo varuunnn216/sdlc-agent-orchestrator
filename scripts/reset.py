@@ -13,8 +13,25 @@ SAMPLE_APP = REPO_ROOT / "sample-app"
 DEFAULT_WORKDIR = REPO_ROOT / ".work" / "sample-app"
 
 
+def _check_workdir_is_safe(workdir: Path) -> None:
+    """Refuse workdirs that overlap /sample-app.
+
+    The workdir is deleted before copying, so pointing it at sample-app or any
+    of its parents (e.g. the repo root) would wipe the source; pointing it inside
+    sample-app would make the copy recurse into itself.
+    """
+    target = workdir.resolve()
+    source = SAMPLE_APP.resolve()
+    if target == source or target in source.parents or source in target.parents:
+        raise ValueError(
+            f"Refusing to reset {workdir}: the working copy must not be, contain, "
+            f"or live inside {SAMPLE_APP}."
+        )
+
+
 def reset_workdir(workdir: Path = DEFAULT_WORKDIR, init_git: bool = True) -> Path:
     """Replace workdir with a fresh copy of /sample-app and symlink node_modules."""
+    _check_workdir_is_safe(workdir)
     if workdir.exists():
         shutil.rmtree(workdir)
     workdir.parent.mkdir(parents=True, exist_ok=True)
@@ -53,7 +70,10 @@ def main() -> None:
         help="Target working copy directory (default: .work/sample-app)",
     )
     args = parser.parse_args()
-    target = reset_workdir(args.workdir)
+    try:
+        target = reset_workdir(args.workdir)
+    except ValueError as exc:
+        parser.error(str(exc))
     print(f"Reset working copy at {target}")
 
 
