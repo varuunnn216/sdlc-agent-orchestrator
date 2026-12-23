@@ -21,6 +21,8 @@ logger = logging.getLogger("agent.llm")
 DEFAULT_PROVIDER_ORDER = ("groq", "cerebras", "gemini")
 REQUEST_TIMEOUT_S = 60.0
 MAX_ATTEMPTS_PER_PROVIDER = 2
+# With no other provider to fail over to, wait out short (per-minute) 429s for longer.
+MAX_RATE_LIMIT_ATTEMPTS_SOLE_PROVIDER = 4
 SHORT_RETRY_MAX_S = 120.0
 DAILY_RETRY_THRESHOLD_S = 600.0
 
@@ -638,6 +640,11 @@ def llm_call(
             message="No LLM provider API keys are configured on the server.",
         )
 
+    rate_limit_attempts = (
+        MAX_RATE_LIMIT_ATTEMPTS_SOLE_PROVIDER
+        if len(configured_candidates) == 1
+        else MAX_ATTEMPTS_PER_PROVIDER
+    )
     total_attempts = 0
     total_wait_s = 0.0
     last_retry_after: int | None = None
@@ -657,7 +664,7 @@ def llm_call(
             on_provider_switch(switched_from, provider, switch_reason)
             switched_from = None
 
-        for attempt in range(1, MAX_ATTEMPTS_PER_PROVIDER + 1):
+        for attempt in range(1, rate_limit_attempts + 1):
             total_attempts += 1
             _mark_request(provider)
             try:
@@ -703,7 +710,7 @@ def llm_call(
                             switch_reason = "daily quota" if err.is_daily_quota else "rate limit"
                         break
 
-                    if attempt < MAX_ATTEMPTS_PER_PROVIDER:
+                    if attempt < rate_limit_attempts:
                         wait_s = float(err.retry_after_s) if err.retry_after_s is not None else 1.0
                         delay = min(short_retry_max, max(0.5, wait_s)) + random.uniform(1.0, 2.0)
                         total_wait_s += delay
