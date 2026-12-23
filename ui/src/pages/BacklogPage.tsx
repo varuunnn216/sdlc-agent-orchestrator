@@ -94,6 +94,7 @@ export function BacklogPage({
     const tool = last.tool.toLowerCase();
     if (
       phase.includes('verify') ||
+      phase.includes('review') ||
       tool.includes('test') ||
       tool.includes('vitest')
     ) {

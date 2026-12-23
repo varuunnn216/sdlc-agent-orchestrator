@@ -362,33 +362,29 @@ def test_429_daily_quota_fails_over_without_sleeping() -> None:
 
 
 def test_token_budget_and_context_compaction() -> None:
-    from agent.orchestrator import (
-        AgentConfig,
-        _prune_stale_tool_results,
-        _truncate_file_output,
-        resolve_token_budget,
-    )
+    from agent.orchestrator import AgentConfig, resolve_token_budget
+    from agent.workflow import prune_stale_tool_results, truncate_file_output
 
     assert resolve_token_budget(AgentConfig(), "gemini", "gemini-3.6-flash") == 150_000
     assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 50_000
 
     long_file = "\n".join(f"line {i}" for i in range(400))
-    truncated = _truncate_file_output(long_file, max_lines=300)
+    truncated = truncate_file_output(long_file, max_lines=300)
     assert "100 lines omitted from 400-line file" in truncated
     assert "line 0" in truncated
     assert "line 399" in truncated
 
     msgs = [
         {"role": "tool", "name": "read_file", "content": "a\nb\nc"},
-        {"role": "tool", "name": "run_tests", "content": {"passed": False, "output": "big"}},
+        {"role": "tool", "name": "search_code", "content": [{"path": "a.ts"}]},
         {"role": "tool", "name": "read_file", "content": "recent 1"},
-        {"role": "tool", "name": "run_tests", "content": {"passed": True, "output": "recent 2"}},
+        {"role": "tool", "name": "read_file", "content": "recent 2"},
     ]
-    _prune_stale_tool_results(msgs, keep_recent=2)
+    prune_stale_tool_results(msgs, keep_recent=2)
     assert "stale read_file result omitted" in msgs[0]["content"]
-    assert msgs[1]["content"]["note"] == "[stale test output omitted]"
+    assert msgs[1]["content"] == [{"path": "a.ts"}]
     assert msgs[2]["content"] == "recent 1"
-    assert msgs[3]["content"]["output"] == "recent 2"
+    assert msgs[3]["content"] == "recent 2"
 
 
 def test_ollama_provider_configuration_and_wait_s_tracking(monkeypatch) -> None:

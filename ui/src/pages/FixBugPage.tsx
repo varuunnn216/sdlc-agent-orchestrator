@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiUrl } from '../api';
+import { AgentTrack, ReviewNote } from '../components/AgentTrack';
 import { ErrorCard } from '../components/ErrorCard';
 import { CallChip } from '../components/reactbits/CallChip';
 import { Counter } from '../components/reactbits/Counter';
@@ -15,7 +16,7 @@ import { StarBorder } from '../components/reactbits/StarBorder';
 import { StatusMark } from '../components/reactbits/StatusMark';
 import { Stepper, type StepperStep } from '../components/reactbits/Stepper';
 import { ThoughtLine } from '../components/reactbits/ThoughtLine';
-import type { DemoStatus, ErrorDetail, PrResult, StepEvent, WorkItem } from '../types';
+import type { DemoStatus, ErrorDetail, PrResult, Review, StepEvent, WorkItem } from '../types';
 import './FixBugPage.css';
 
 const STEPS: StepperStep[] = [
@@ -96,6 +97,8 @@ export function FixBugPage({
   const [runStatus, setRunStatus] = useState<string>('idle');
   const [plan, setPlan] = useState<string>('');
   const [steps, setSteps] = useState<StepEvent[]>([]);
+  const [visits, setVisits] = useState<string[]>([]);
+  const [review, setReview] = useState<Review | null>(null);
   const [diff, setDiff] = useState<string>('');
   const [testsPassed, setTestsPassed] = useState<boolean | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -182,6 +185,8 @@ export function FixBugPage({
     setRunStatus('idle');
     setPlan('');
     setSteps([]);
+    setVisits([]);
+    setReview(null);
     setDiff('');
     setTestsPassed(null);
     setPrResult(null);
@@ -218,6 +223,8 @@ export function FixBugPage({
     setRunStatus('running');
     setPlan('');
     setSteps([]);
+    setVisits([]);
+    setReview(null);
     setDiff('');
     setTestsPassed(null);
     setErrorMsg('');
@@ -248,6 +255,10 @@ export function FixBugPage({
         const ev = JSON.parse(msg.data);
         if (ev.type === 'plan') {
           setPlan(ev.plan ?? '');
+        } else if (ev.type === 'node') {
+          setVisits((prev) => [...prev, ev.node]);
+        } else if (ev.type === 'review') {
+          setReview(ev.review);
         } else if (ev.type === 'provider_switch') {
           setProviderNote(`Switched AI provider: ${ev.from} -> ${ev.to} (${ev.reason})`);
         } else if (ev.type === 'step') {
@@ -333,6 +344,8 @@ export function FixBugPage({
     setRunStatus('idle');
     setPlan('');
     setSteps([]);
+    setVisits([]);
+    setReview(null);
     setDiff('');
     setTestsPassed(null);
     setErrorMsg('');
@@ -350,6 +363,8 @@ export function FixBugPage({
   const resetRipple = useRipple();
 
   const filesChanged = countDiffFiles(diff);
+  // 'plan' and 'review' entries are LLM answers, not tool calls.
+  const toolCalls = steps.filter((s) => s.tool !== 'plan' && s.tool !== 'review').length;
 
   return (
     <div className="fix-shell">
@@ -573,7 +588,7 @@ export function FixBugPage({
               </div>
               <div className="fix-live-metrics">
                 <span className="fix-metric-pill" data-testid="live-tool-count">
-                  Tool calls: {steps.length}
+                  Tool calls: {toolCalls}
                 </span>
                 <span className="fix-metric-pill" data-testid="live-elapsed-time">
                   Elapsed: {elapsedSec}s
@@ -596,6 +611,8 @@ export function FixBugPage({
                 {providerNote}
               </div>
             )}
+
+            <AgentTrack visits={visits} running={runStatus === 'running'} />
 
             {plan && <ThoughtLine label="Plan" content={plan} />}
 
@@ -676,7 +693,7 @@ export function FixBugPage({
               </div>
               <div className="fix-summary-item">
                 <span className="fix-summary-label">Tool calls</span>
-                <strong className="fix-summary-value">{steps.length}</strong>
+                <strong className="fix-summary-value">{toolCalls}</strong>
               </div>
               <div className="fix-summary-item">
                 <span className="fix-summary-label">Time</span>
@@ -716,6 +733,8 @@ export function FixBugPage({
               </div>
 
               <ErrorCard message={errorMsg} detail={errorDetail} />
+
+              {review && <ReviewNote review={review} />}
 
               {runStatus === 'approved' && (
                 <div className="pr-banner" data-testid="fix-approved-banner">

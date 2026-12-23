@@ -1,0 +1,59 @@
+.agent-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-track-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.agent-track-item.is-visited {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.agent-track-item.is-active {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.agent-track-count {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.review-note {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+}
+
+.review-note.is-approve {
+  border-color: var(--success);
+}
+
+.review-note.is-request_changes,
+.review-note.is-unclear {
+  border-color: var(--warning);
+}
+
+.review-note ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+}

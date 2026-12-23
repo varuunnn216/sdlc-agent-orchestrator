@@ -96,9 +96,9 @@ const HOW_IT_WORKS_ITEMS: BentoItem[] = [
   {
     id: 'step-2',
     step: 'Step 02',
-    title: 'Plan and edit via MCP tools',
+    title: 'Planner and coder agents',
     description:
-      'Inspects source files and writes targeted patches inside an isolated workspace via scoped MCP tools.',
+      'A read-only planner inspects the code, then a coder edits an isolated copy. Both work only through an MCP server.',
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="16 18 22 12 16 6" />
@@ -109,9 +109,9 @@ const HOW_IT_WORKS_ITEMS: BentoItem[] = [
   {
     id: 'step-3',
     step: 'Step 03',
-    title: 'Verify with Vitest and retry',
+    title: 'Tester and reviewer',
     description:
-      'Runs the Vitest suite after edits and iterates automatically if assertions fail, within token and tool budgets.',
+      'Vitest runs after every edit, then a reviewer agent checks the diff. Failures go back to the coder, with limited retries.',
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="20 6 9 17 4 12" />

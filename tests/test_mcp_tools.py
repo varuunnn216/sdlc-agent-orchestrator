@@ -17,6 +17,7 @@ from mcp_server.tools import (
     read_file,
     resolve_scoped_path,
     run_tests,
+    search_code,
     write_file,
 )
 
@@ -224,3 +225,18 @@ def test_mcp_server_open_pr_defers_to_dry_run_env(monkeypatch) -> None:
     result = server.open_pr(branch="fix/x", title="Fix x", body="")
     assert result["dry_run"] is True
     assert result["status"] == "simulated"
+
+
+def test_search_code_is_scoped_and_literal(scoped_config: MCPConfig, tmp_path: Path) -> None:
+    (tmp_path / "secret.txt").write_text("export default secret", encoding="utf-8")
+    os.symlink(tmp_path / "secret.txt", scoped_config.workdir / "link.txt")
+    modules = scoped_config.workdir / "node_modules"
+    modules.mkdir()
+    (modules / "x.js").write_text("export default 1", encoding="utf-8")
+
+    assert search_code("EXPORT default", config=scoped_config) == [
+        {"path": "src/App.tsx", "line": 1, "text": "export default function App() {}"}
+    ]
+    assert search_code("App.*", config=scoped_config) == []
+    with pytest.raises(ValueError, match="non-empty"):
+        search_code("  ", config=scoped_config)

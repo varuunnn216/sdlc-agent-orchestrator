@@ -40,6 +40,7 @@ class RunLogger:
         item_id: str,
         log_dir: Path = DEFAULT_LOG_DIR,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        resume: bool = False,
     ) -> None:
         self.run_id = run_id
         self.item_id = item_id
@@ -47,6 +48,11 @@ class RunLogger:
         self.on_event = on_event
         self.steps: list[StepLog] = []
         self.metadata: dict[str, Any] = {}
+        path = log_dir / f"{run_id}.json"
+        if resume and path.exists():
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.steps = [StepLog(**s) for s in saved["steps"]]
+            self.metadata = saved["metadata"]
 
     def record(
         self,

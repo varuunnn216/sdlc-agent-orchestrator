@@ -3,6 +3,14 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- **Multi-agent workflow:** replaced the single agent loop with a LangGraph workflow of planner, coder, tester and reviewer, with bounded retries and SQLite checkpoints. Runs can be approved after an API restart, and `--resume` continues a crashed run.
+- **Agents now use the MCP server** over stdio instead of importing its functions. Added `list_files`, `search_code` and `get_diff`.
+- MCP server: the working copy comes from `SDLC_WORKDIR`, `DRY_RUN` can no longer be overridden by a caller, and existing tests and test config can be made read-only.
+- Fixed `open_pr` letting git print to stdout, which is the MCP protocol channel.
+- Fixed approval and rejection overwriting a run's step log.
+- Cancelling a run now stops the agent instead of leaving it running in the background.
+- Removed the unused Gemini-only and Anthropic-only loops and the `anthropic` dependency.
+- Default limits are now 25 tool calls and 300 active seconds per run, to cover the extra agents.
 - `scripts/reset.py` now refuses a `--workdir` that is, contains or sits inside `sample-app/`, instead of deleting the sample app source.
 - `evals/run.py` now rejects zero, negative or non-numeric `--limit` / `--passes` / `--budget` values (a negative `--limit` used to silently drop cases from the end).
 - Eval runner no longer crashes when a `*_RPM` / `*_TPM` env var is set to `inf`; it falls back to the default limit like other invalid values.
