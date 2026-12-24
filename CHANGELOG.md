@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- The coder now hands off to the tester after two re-reads of unchanged files following an edit, instead of spending the run's tool-call limit on them. The handoff is logged and sent as a `handoff` event.
 - LLM calls now give 429 waits and other failures (5xx, timeouts, malformed `tool_use_failed` calls) separate retry budgets, and a run that ends on a non-429 error reports `provider_unavailable` instead of "Today's free AI capacity is used up".
 - Security: upgraded the sample app's test tools (Vitest 5, jsdom 29, jest-dom 8), clearing 8 npm advisories, 3 of them critical. They need Node 22.12+, so the Docker image now uses Node 22.
 - **Multi-agent workflow:** replaced the single agent loop with a LangGraph workflow of planner, coder, tester and reviewer, with bounded retries and SQLite checkpoints. Runs can be approved after an API restart, and `--resume` continues a crashed run.

@@ -34,6 +34,8 @@ from agent.mcp_client import MCPConnectionError, MCPToolClient, MCPToolError
 PLANNER_TOOLS = ("read_file", "search_code")
 CODER_TOOLS = ("read_file", "search_code", "write_file")
 PLANNER_MAX_TURNS = 3
+# Re-reads of unchanged files, since the last edit or new content, that end the coder's turn.
+MAX_UNCHANGED_READS_AFTER_EDIT = 2
 CODER_MAX_TURNS = 12
 MAX_FEEDBACK_CHARS = 4000
 
@@ -189,19 +191,23 @@ class FileContext:
         self._content: dict[str, str] = {}
         self._message: dict[str, dict[str, Any]] = {}
 
-    def add(self, message: dict[str, Any], args: dict[str, Any], *, full: str | None = None) -> None:
-        """Track a successful read_file (`full` = untruncated text) or write_file result."""
+    def add(self, message: dict[str, Any], args: dict[str, Any], *, full: str | None = None) -> bool:
+        """Track a successful read_file (`full` = untruncated text) or write_file result.
+
+        Returns True when it was a re-read of a file whose content has not changed.
+        """
         path = posixpath.normpath(str(args["path"]))
         content = args["content"] if full is None else full
         if full is not None and self._content.get(path) == full:
             message["content"] = f"[{path} is unchanged; its content is already shown above]"
-            return
+            return True
         old = self._message.pop(path, None)
         if old is not None:
             old["content"] = f"[older copy of {path} removed; a newer one is below]"
         self._content[path] = content
         if full is not None:  # a write's content lives in the tool call, which is kept
             self._message[path] = message
+        return False
 
 
 def parse_review(text: str) -> dict[str, Any]:
@@ -248,10 +254,15 @@ def _tool_loop(
     max_turns: int,
     max_tokens: int,
 ) -> LLMResponse:
-    """Run one agent: call the LLM, execute its MCP tool calls, repeat until it answers."""
+    """Run one agent: call the LLM, execute its MCP tool calls, repeat until it answers.
+
+    A role that can write also stops once it has edited and only re-reads unchanged files.
+    """
     schemas = deps.mcp.schemas(allowed)
     messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
     files = FileContext()
+    edited = False
+    unchanged_reads = 0  # since the last edit or new file content
     for _ in range(max_turns):
         resp = _ask(deps, meter, messages, system, max_tokens, schemas)
         if not resp.tool_calls:
@@ -287,7 +298,9 @@ def _tool_loop(
             if deps.cfg.context_compaction and not failed and tc.name in {"read_file", "write_file"}:
                 if full is not None:
                     message["content"] = truncate_file_output(full)
-                files.add(message, tc.args, full=full)
+                unchanged = files.add(message, tc.args, full=full)
+                edited = edited or tc.name == "write_file"
+                unchanged_reads = unchanged_reads + 1 if edited and unchanged else 0
             deps.logger.record(
                 phase=phase,
                 tool=tc.name,
@@ -301,6 +314,12 @@ def _tool_loop(
                 model=resp.model,
             )
             messages.append(message)
+        # Checked once the whole response has run, so a write later in it is never skipped.
+        if "write_file" in allowed and unchanged_reads >= MAX_UNCHANGED_READS_AFTER_EDIT:
+            reason = "repeated unchanged reads after edit"
+            deps.logger.record(phase=phase, tool="handoff", args={}, result={"reason": reason})
+            deps.emit({"type": "handoff", "phase": phase, "reason": reason})
+            return resp
     # Out of turns: ask for a final answer. Schemas stay attached because some
     # providers reject a history that contains tool calls without them.
     messages.append({"role": "user", "content": "Stop using tools and give your final answer now."})

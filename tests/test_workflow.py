@@ -295,6 +295,71 @@ def test_repeat_and_outdated_reads_are_compacted(make_cfg) -> None:
     assert "unchanged" in end[3]
 
 
+REREAD = use("read_file", path=CART)
+
+
+def logged_tools(cfg: AgentConfig, run_id: str, phase: str) -> list[str]:
+    steps = json.loads((cfg.log_dir / f"{run_id}.json").read_text("utf-8"))["steps"]
+    return [s["tool"] for s in steps if s["phase"] == phase]
+
+
+def test_coder_hands_off_after_repeated_unchanged_reads(make_cfg) -> None:
+    cfg = make_cfg()
+    events: list[dict[str, Any]] = []
+    script = ScriptedLLM(say("Plan"), GOOD[0], REREAD, REREAD, REREAD)
+
+    def llm(**kwargs: Any) -> LLMResponse:
+        return script(**kwargs) if kwargs["tools"] else say(APPROVE)  # the reviewer has no tools
+
+    state = run_agent("BUG-1", config=cfg, llm=llm, on_event=events.append)
+
+    assert state.status == "awaiting_approval"
+    assert len(script.responses) == 1  # the third re-read was never requested
+    assert state.tool_calls == 4  # write + 2 reads + the tester's run
+    steps = json.loads((cfg.log_dir / f"{state.run_id}.json").read_text("utf-8"))["steps"]
+    handoff = next(s for s in steps if s["tool"] == "handoff")
+    reason = "repeated unchanged reads after edit"
+    assert (handoff["phase"], handoff["args"]) == ("implement", {})
+    assert handoff["result"] == {"reason": reason}
+    assert [(e["phase"], e["reason"]) for e in events if e["type"] == "handoff"] == [
+        ("implement", reason)
+    ]
+
+
+def test_reads_before_an_edit_do_not_count_towards_handoff(make_cfg) -> None:
+    cfg = make_cfg()
+    llm = ScriptedLLM(
+        say("Plan"), REREAD, REREAD, REREAD, GOOD[0], REREAD, REREAD, say(APPROVE)
+    )  # fmt: skip
+    state = run_agent("BUG-1", config=cfg, llm=llm)
+    assert state.status == "awaiting_approval"
+    assert logged_tools(cfg, state.run_id, "implement") == [
+        *["read_file"] * 3, "write_file", "read_file", "read_file", "handoff",
+    ]  # fmt: skip
+
+
+def test_another_edit_restarts_the_handoff_count(make_cfg) -> None:
+    cfg = make_cfg()
+    llm = ScriptedLLM(
+        say("Plan"), BAD[0], REREAD, GOOD[0], REREAD, REREAD, say(APPROVE)
+    )  # fmt: skip
+    state = run_agent("BUG-1", config=cfg, llm=llm)
+    assert state.status == "awaiting_approval"
+    # One re-read after each edit is fine; only a second one after the same edit hands off.
+    assert logged_tools(cfg, state.run_id, "implement") == [
+        "write_file", "read_file", "write_file", "read_file", "read_file", "handoff",
+    ]  # fmt: skip
+
+
+def test_planner_never_hands_off(make_cfg) -> None:
+    cfg = make_cfg()
+    llm = ScriptedLLM(REREAD, REREAD, REREAD, say("Plan"), *GOOD, say(APPROVE))
+    state = run_agent("BUG-1", config=cfg, llm=llm)
+    assert state.status == "awaiting_approval"
+    assert state.plan == "Plan"
+    assert logged_tools(cfg, state.run_id, "plan") == [*["read_file"] * 3, "plan"]
+
+
 def test_failed_write_does_not_replace_the_known_file(make_cfg) -> None:
     llm = ScriptedLLM(
         say("Plan"),
