@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- Security: upgraded the sample app's test tools (Vitest 5, jsdom 29, jest-dom 8), clearing 8 npm advisories, 3 of them critical. They need Node 22.12+, so the Docker image now uses Node 22.
 - **Multi-agent workflow:** replaced the single agent loop with a LangGraph workflow of planner, coder, tester and reviewer, with bounded retries and SQLite checkpoints. Runs can be approved after an API restart, and `--resume` continues a crashed run.
 - Fixed the coder losing files it had just read: context compaction wiped every `read_file` result older than the last two tool calls, forcing repeat reads. It now keeps one current copy of each file and drops only copies replaced by a newer read or write.
 - **Agents now use the MCP server** over stdio instead of importing its functions. Added `list_files`, `search_code` and `get_diff`.
