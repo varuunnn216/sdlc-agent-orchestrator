@@ -54,7 +54,8 @@ html {
   white-space: nowrap;
 }
 
-/* Background: a dot grid that drifts slowly, with a soft band of light crossing it.
+/* Background: a dot grid that drifts slowly, and faint tracks with short dashes moving along
+   them at an even pace, like work passing through pipeline stages. Nothing flashes or fades.
    It sits behind the shell, which is transparent so the grid shows through. */
 .site-backdrop {
   position: fixed;
@@ -78,15 +79,11 @@ html {
 .site-backdrop::after {
   content: '';
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 40%;
-  background: linear-gradient(
-    100deg,
-    transparent,
-    color-mix(in srgb, var(--color-text-primary) 5%, transparent),
-    transparent
-  );
-  animation: backdrop-sweep 14s ease-in-out infinite;
+  inset: 0 0 0 -640px;
+  background-color: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='240'%3E%3Cg fill='black'%3E%3Crect y='60' width='640' height='1' fill-opacity='0.22'/%3E%3Crect y='180' width='640' height='1' fill-opacity='0.22'/%3E%3Crect x='40' y='59.5' width='44' height='2' rx='1'/%3E%3Crect x='360' y='59.5' width='20' height='2' rx='1'/%3E%3Crect x='200' y='179.5' width='32' height='2' rx='1'/%3E%3Crect x='520' y='179.5' width='56' height='2' rx='1'/%3E%3C/g%3E%3C/svg%3E");
+  mask-size: 640px 240px;
+  animation: backdrop-flow 32s linear infinite;
 }
 
 @keyframes backdrop-drift {
@@ -95,12 +92,9 @@ html {
   }
 }
 
-@keyframes backdrop-sweep {
-  from {
-    transform: translateX(-100%);
-  }
+@keyframes backdrop-flow {
   to {
-    transform: translateX(350%);
+    transform: translateX(640px);
   }
 }
 
