@@ -651,6 +651,10 @@ def llm_call(
     last_provider = configured_candidates[-1]
     switched_from: str | None = None
     switch_reason = ""
+    # Whether any provider gave up on a rate limit, and the last non-429 failure reason.
+    # Used to tell "capacity used up" apart from a provider that kept erroring.
+    gave_up_on_rate_limit = False
+    last_error_reason: str | None = None
 
     for provider in configured_candidates:
         if not _is_provider_available(provider):
@@ -664,7 +668,11 @@ def llm_call(
             on_provider_switch(switched_from, provider, switch_reason)
             switched_from = None
 
-        for attempt in range(1, rate_limit_attempts + 1):
+        # Rate-limit waits and other failures (5xx, timeouts, tool_use_failed) get separate
+        # retry budgets, so waiting out a few 429s doesn't leave no retry for a bad tool call.
+        rate_limit_tries = 0
+        error_tries = 0
+        while True:
             total_attempts += 1
             _mark_request(provider)
             try:
@@ -708,9 +716,11 @@ def llm_call(
                         if preferred_provider and provider == preferred_provider:
                             switched_from = provider
                             switch_reason = "daily quota" if err.is_daily_quota else "rate limit"
+                        gave_up_on_rate_limit = True
                         break
 
-                    if attempt < rate_limit_attempts:
+                    rate_limit_tries += 1
+                    if rate_limit_tries < rate_limit_attempts:
                         wait_s = float(err.retry_after_s) if err.retry_after_s is not None else 1.0
                         delay = min(short_retry_max, max(0.5, wait_s)) + random.uniform(1.0, 2.0)
                         total_wait_s += delay
@@ -721,11 +731,13 @@ def llm_call(
                     if preferred_provider and provider == preferred_provider:
                         switched_from = provider
                         switch_reason = "429 rate limit"
+                    gave_up_on_rate_limit = True
                     break
 
-                # 5xx / timeout / connection error
-                if attempt < MAX_ATTEMPTS_PER_PROVIDER:
-                    delay = (0.5 * (2 ** (attempt - 1))) + random.uniform(0.0, 0.25)
+                # 5xx / timeout / connection error / malformed tool call (tool_use_failed)
+                error_tries += 1
+                if error_tries < MAX_ATTEMPTS_PER_PROVIDER:
+                    delay = (0.5 * (2 ** (error_tries - 1))) + random.uniform(0.0, 0.25)
                     total_wait_s += delay
                     sleep_fn(delay)
                     continue
@@ -734,7 +746,20 @@ def llm_call(
                 if preferred_provider and provider == preferred_provider:
                     switched_from = provider
                     switch_reason = err.reason
+                last_error_reason = err.reason
                 break
+
+    if last_error_reason is not None and not gave_up_on_rate_limit:
+        raise LLMError(
+            kind="provider_unavailable",
+            message=(
+                f"The AI provider failed to respond ({last_error_reason}). "
+                "Please try again in a minute."
+            ),
+            provider=last_provider,
+            attempts=total_attempts,
+            wait_s=total_wait_s,
+        )
 
     retry_note = (
         f" Try again in ~{last_retry_after}s."
