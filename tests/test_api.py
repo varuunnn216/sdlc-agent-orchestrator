@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from agent.orchestrator import RunState
@@ -163,3 +164,33 @@ def test_demo_limits_fall_back_on_malformed_env(monkeypatch) -> None:
     monkeypatch.setenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", "lots")
     resp = client.get("/api/demo-status")
     assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("raw", ["1", "true", "TRUE", " yes ", "on", "On"])
+def test_allow_real_pr_accepts_common_truthy_values(raw: str, monkeypatch) -> None:
+    from api.main import _allow_real_pr
+
+    monkeypatch.setenv("ALLOW_REAL_PR", raw)
+    assert _allow_real_pr() is True
+
+
+@pytest.mark.parametrize("raw", ["", "0", "false", "no", "off", "enabled"])
+def test_allow_real_pr_falsy_values(raw: str, monkeypatch) -> None:
+    from api.main import _allow_real_pr
+
+    monkeypatch.setenv("ALLOW_REAL_PR", raw)
+    assert _allow_real_pr() is False
+
+
+def test_trust_proxy_on_uses_forwarded_ip(monkeypatch) -> None:
+    from api.main import _client_ip
+
+    monkeypatch.setenv("TRUST_PROXY", "on")
+    monkeypatch.delenv("TRUSTED_IP_HEADER", raising=False)
+    request = MagicMock()
+    request.headers = {"x-forwarded-for": "203.0.113.9, 198.51.100.7"}
+    request.client.host = "10.0.0.1"
+    assert _client_ip(request) == "198.51.100.7"
+
+    monkeypatch.setenv("TRUST_PROXY", "off")
+    assert _client_ip(request) == "10.0.0.1"
