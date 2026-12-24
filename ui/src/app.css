@@ -53,3 +53,76 @@ html {
 .roles-table code {
   white-space: nowrap;
 }
+
+/* Background: a dot grid that drifts slowly, with a soft band of light crossing it.
+   It sits behind the shell, which is transparent so the grid shows through. */
+.site-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: clip;
+}
+
+.site-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -48px;
+  background-image: radial-gradient(var(--color-border-emphasized) 1px, transparent 1.5px);
+  background-size: 24px 24px;
+  opacity: 0.55;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 20%, black 35%, transparent 100%);
+  animation: backdrop-drift 24s linear infinite;
+}
+
+.site-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    color-mix(in srgb, var(--color-text-primary) 5%, transparent),
+    transparent
+  );
+  animation: backdrop-sweep 14s ease-in-out infinite;
+}
+
+@keyframes backdrop-drift {
+  to {
+    transform: translate(24px, 24px);
+  }
+}
+
+@keyframes backdrop-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-backdrop::before,
+  .site-backdrop::after {
+    animation: none;
+  }
+}
+
+/* The backdrop carries the page colour; the shell and content regions above it are clear,
+   so the grid shows through. The top nav keeps its own surface, so text never sits on the grid. */
+.site-backdrop {
+  background-color: var(--color-background-body);
+}
+
+.site-backdrop ~ * {
+  position: relative;
+  z-index: 1;
+}
+
+.astryx-app-shell,
+.astryx-layout-content {
+  background-color: transparent;
+}

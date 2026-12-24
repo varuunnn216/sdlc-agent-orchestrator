@@ -41,6 +41,7 @@ export function App() {
   return (
     <Theme theme={themes[defaultThemeSlug]} mode="dark">
       <LinkProvider component={RouterLink}>
+        <span className="site-backdrop" aria-hidden="true" />
         <AppShell
           height="auto"
           variant="surface"

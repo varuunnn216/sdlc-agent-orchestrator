@@ -13,9 +13,9 @@ export const sdlcTheme = defineTheme({
     '--font-family-code':
       "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     // Display sizes for the landing page: the hero head and the section heads under it.
-    '--text-display-1-size': 'clamp(2.5rem, 1.5rem + 2.5vw, 3.25rem)',
+    '--text-display-1-size': 'clamp(2.25rem, 1.5rem + 2vw, 3rem)',
     '--text-display-1-leading': '1.08',
-    '--text-display-3-size': 'clamp(2rem, 1.25rem + 2vw, 3.25rem)',
+    '--text-display-3-size': 'clamp(1.5rem, 1.2rem + 0.8vw, 2rem)',
     '--text-display-3-leading': '1.12',
   },
   components: {

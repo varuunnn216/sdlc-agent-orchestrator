@@ -79,12 +79,7 @@ function prefersReducedMotion(): boolean {
 
 function Hero() {
   return (
-    <VStack
-      as="section"
-      aria-label="Introduction"
-      minHeight="min(calc(100dvh - 56px), 720px)"
-      vAlign="center"
-    >
+    <VStack as="section" aria-label="Introduction" paddingBlockStart={6} vAlign="center">
       <Grid columns={{ minWidth: 360, max: 2 }} gap={10} align="center">
         <VStack gap={5} hAlign="start">
           <Heading level={1} type="display-1" textWrap="balance">
@@ -123,12 +118,12 @@ function Workflow() {
   // On a phone the tool names need the width; the limits column returns on wider screens.
   const isNarrow = useMediaQuery('(max-width: 640px)');
   return (
-    <VStack as="section" gap={5} id="how-it-works" paddingBlock={10}>
+    <VStack as="section" gap={5} id="how-it-works" paddingBlock={3}>
       <VStack gap={2} maxWidth={640}>
         <Heading level={2} type="display-3">
           Four agents, one graph
         </Heading>
-        <Text color="secondary" textWrap="pretty">
+        <Text type="large" color="secondary" textWrap="pretty">
           Each role gets only the tools it needs.
         </Text>
       </VStack>
@@ -176,27 +171,31 @@ function Workflow() {
 
 function McpServer() {
   return (
-    <VStack as="section" gap={6} paddingBlock={10} aria-labelledby="mcp-heading">
-      <VStack gap={2} maxWidth={640}>
-        <Heading level={2} type="display-3" id="mcp-heading">
-          Its own MCP server
-        </Heading>
-        <Text color="secondary" textWrap="pretty">
-          Every read, write and test run goes through it, inside a throwaway copy of the app.
-        </Text>
-      </VStack>
-      <HStack gap={2} wrap="wrap">
-        {TOOLS.map((name) => (
-          <Code key={name}>{name}</Code>
-        ))}
-      </HStack>
-      <Grid columns={{ minWidth: 240, max: 3 }} gap={6}>
-        {RULES.map(({ tool, rule }) => (
-          <VStack key={tool} gap={2} hAlign="start">
-            <Code>{tool}</Code>
-            <Text textWrap="pretty">{rule}</Text>
+    <VStack as="section" paddingBlock={3} aria-labelledby="mcp-heading">
+      <Grid columns={{ minWidth: 320, max: 2 }} gap={10}>
+        <VStack gap={4}>
+          <VStack gap={2}>
+            <Heading level={2} type="display-3" id="mcp-heading">
+              Its own MCP server
+            </Heading>
+            <Text type="large" color="secondary" textWrap="pretty">
+              Every read, write and test run goes through it, inside a throwaway copy of the app.
+            </Text>
           </VStack>
-        ))}
+          <HStack gap={2} wrap="wrap">
+            {TOOLS.map((name) => (
+              <Code key={name}>{name}</Code>
+            ))}
+          </HStack>
+        </VStack>
+        <VStack gap={4}>
+          {RULES.map(({ tool, rule }) => (
+            <VStack key={tool} gap={1} hAlign="start">
+              <Code>{tool}</Code>
+              <Text textWrap="pretty">{rule}</Text>
+            </VStack>
+          ))}
+        </VStack>
       </Grid>
     </VStack>
   );
@@ -204,12 +203,12 @@ function McpServer() {
 
 function RecordedRun() {
   return (
-    <VStack as="section" gap={5} paddingBlock={10}>
+    <VStack as="section" gap={5} paddingBlock={3}>
       <VStack gap={2} maxWidth={640}>
         <Heading level={2} type="display-3">
           One recorded run
         </Heading>
-        <Text color="secondary" textWrap="pretty">
+        <Text type="large" color="secondary" textWrap="pretty">
           BUG-1, cart subtotal ignored quantity. The first attempt failed its tests on a stray
           brace; the second passed and the reviewer approved.
         </Text>
@@ -229,12 +228,14 @@ function EvalResults() {
     { label: 'Cases', value: stats.totalCases },
   ];
   return (
-    <VStack as="section" gap={5} paddingBlock={10} data-testid="eval-stats-section">
+    <VStack as="section" gap={5} paddingBlock={3} data-testid="eval-stats-section">
       <VStack gap={2}>
         <Heading level={2} type="display-3">
           Measured, not claimed
         </Heading>
-        <Text color="secondary">From evals/results/latest.md, read when the site is built.</Text>
+        <Text type="large" color="secondary">
+          From evals/results/latest.md, read when the site is built.
+        </Text>
       </VStack>
       <HStack gap={10} wrap="wrap">
         {figures.map((f) => (
@@ -254,7 +255,7 @@ function EvalResults() {
 
 function Footer() {
   return (
-    <VStack as="footer" gap={6} paddingBlockStart={10} paddingBlockEnd={10}>
+    <VStack as="footer" gap={6} paddingBlockStart={3} paddingBlockEnd={8}>
       <Divider />
       <HStack hAlign="between" vAlign="center" wrap="wrap" gap={4}>
         <VStack gap={1}>
@@ -277,7 +278,7 @@ function Footer() {
 export function LandingPage() {
   return (
     <Layout height="auto" contentWidth={1120} padding={6}>
-      <VStack gap={10} paddingInline={4}>
+      <VStack gap={8} paddingInline={4}>
         <Hero />
         <Workflow />
         <McpServer />
