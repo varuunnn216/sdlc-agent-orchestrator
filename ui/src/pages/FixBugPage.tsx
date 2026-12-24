@@ -179,7 +179,9 @@ export function FixBugPage({ demoStatus, onRunStarted }: FixBugPageProps) {
     <Layout height="auto" contentWidth={960} padding={6}>
       <VStack gap={6} paddingBlockStart={4} paddingBlockEnd={10}>
         <VStack gap={2}>
-          <Heading level={1}>Fix a bug</Heading>
+          <Heading level={1} type="display-3">
+            Fix a bug
+          </Heading>
           <Text color="secondary">
             Pick a ticket from the sample shop, watch the agents work on it, then approve or reject
             their diff.

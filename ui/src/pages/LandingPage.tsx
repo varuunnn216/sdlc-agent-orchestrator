@@ -87,7 +87,7 @@ function Hero() {
             <br />
             You approve the PR.
           </Heading>
-          <Text type="large" color="secondary" textWrap="pretty">
+          <Text type="large" weight="normal" color="secondary" textWrap="pretty">
             A planner, coder, tester and reviewer work through an MCP server.
           </Text>
           <HStack gap={3} wrap="wrap">
@@ -119,11 +119,12 @@ function Workflow() {
   const isNarrow = useMediaQuery('(max-width: 640px)');
   return (
     <VStack as="section" gap={5} id="how-it-works" paddingBlock={3}>
+      <Divider />
       <VStack gap={2} maxWidth={640}>
         <Heading level={2} type="display-3">
           Four agents, one graph
         </Heading>
-        <Text type="large" color="secondary" textWrap="pretty">
+        <Text type="large" weight="normal" color="secondary" textWrap="pretty">
           Each role gets only the tools it needs.
         </Text>
       </VStack>
@@ -171,14 +172,15 @@ function Workflow() {
 
 function McpServer() {
   return (
-    <VStack as="section" paddingBlock={3} aria-labelledby="mcp-heading">
+    <VStack as="section" gap={5} paddingBlock={3} aria-labelledby="mcp-heading">
+      <Divider />
       <Grid columns={{ minWidth: 320, max: 2 }} gap={10}>
         <VStack gap={4}>
           <VStack gap={2}>
             <Heading level={2} type="display-3" id="mcp-heading">
               Its own MCP server
             </Heading>
-            <Text type="large" color="secondary" textWrap="pretty">
+            <Text type="large" weight="normal" color="secondary" textWrap="pretty">
               Every read, write and test run goes through it, inside a throwaway copy of the app.
             </Text>
           </VStack>
@@ -204,11 +206,12 @@ function McpServer() {
 function RecordedRun() {
   return (
     <VStack as="section" gap={5} paddingBlock={3}>
+      <Divider />
       <VStack gap={2} maxWidth={640}>
         <Heading level={2} type="display-3">
           One recorded run
         </Heading>
-        <Text type="large" color="secondary" textWrap="pretty">
+        <Text type="large" weight="normal" color="secondary" textWrap="pretty">
           BUG-1, cart subtotal ignored quantity. The first attempt failed its tests on a stray
           brace; the second passed and the reviewer approved.
         </Text>
@@ -229,11 +232,12 @@ function EvalResults() {
   ];
   return (
     <VStack as="section" gap={5} paddingBlock={3} data-testid="eval-stats-section">
+      <Divider />
       <VStack gap={2}>
         <Heading level={2} type="display-3">
           Measured, not claimed
         </Heading>
-        <Text type="large" color="secondary">
+        <Text type="large" weight="normal" color="secondary">
           From evals/results/latest.md, read when the site is built.
         </Text>
       </VStack>

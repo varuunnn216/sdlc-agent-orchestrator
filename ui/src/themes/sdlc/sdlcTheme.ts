@@ -16,12 +16,18 @@ export const sdlcTheme = defineTheme({
     '--text-display-1-size': 'clamp(2.25rem, 1.5rem + 2vw, 3rem)',
     '--text-display-1-leading': '1.08',
     '--text-display-3-size': 'clamp(1.5rem, 1.2rem + 0.8vw, 2rem)',
-    '--text-display-3-leading': '1.12',
+    '--text-display-3-leading': '1.15',
+    '--text-display-3-weight': '600',
+    '--text-display-1-weight': '600',
   },
   components: {
     // Large buttons are the landing page's calls to action: give them a full touch target.
     button: {
       'size:lg': { minHeight: '44px', paddingInline: '20px' },
+    },
+    // The product name outranks the nav links beside it.
+    'top-nav-heading': {
+      base: { fontSize: '16px', fontWeight: '600' },
     },
   },
 });

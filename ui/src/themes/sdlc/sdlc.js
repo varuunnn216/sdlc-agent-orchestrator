@@ -65,14 +65,14 @@ export const sdlcTheme = {
     "--text-supporting-weight": "var(--font-weight-normal)",
     "--text-supporting-leading": "1.6667",
     "--text-display-1-size": "clamp(2.25rem, 1.5rem + 2vw, 3rem)",
-    "--text-display-1-weight": "var(--font-weight-normal)",
+    "--text-display-1-weight": "600",
     "--text-display-1-leading": "1.08",
     "--text-display-2-size": "var(--font-size-4xl)",
     "--text-display-2-weight": "var(--font-weight-normal)",
     "--text-display-2-leading": "1.2571",
     "--text-display-3-size": "clamp(1.5rem, 1.2rem + 0.8vw, 2rem)",
-    "--text-display-3-weight": "var(--font-weight-normal)",
-    "--text-display-3-leading": "1.12",
+    "--text-display-3-weight": "600",
+    "--text-display-3-leading": "1.15",
     "--duration-fast-min": "95ms",
     "--duration-fast": "125ms",
     "--duration-fast-max": "165ms",
@@ -566,6 +566,12 @@ export const sdlcTheme = {
     "section": {
       "base": {
         "padding": "var(--spacing-3)"
+      }
+    },
+    "top-nav-heading": {
+      "base": {
+        "fontSize": "16px",
+        "fontWeight": "600"
       }
     }
   },
