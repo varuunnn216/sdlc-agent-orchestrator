@@ -182,12 +182,20 @@ def _global_daily_limit() -> int:
     return _env_limit("DEMO_MAX_GLOBAL_RUNS_PER_DAY", 50)
 
 
+_TRUTHY_ENV_VALUES = {"1", "true", "yes", "on"}
+
+
+def _env_flag(name: str) -> bool:
+    """True when env var `name` is set to 1/true/yes/on (any case), matching DRY_RUN parsing."""
+    return os.getenv(name, "").strip().lower() in _TRUTHY_ENV_VALUES
+
+
 def _allow_real_pr() -> bool:
-    return os.getenv("ALLOW_REAL_PR", "").strip().lower() in {"1", "true", "yes"}
+    return _env_flag("ALLOW_REAL_PR")
 
 
 def _client_ip(request: Request) -> str:
-    if os.getenv("TRUST_PROXY", "").strip().lower() in {"1", "true", "yes"}:
+    if _env_flag("TRUST_PROXY"):
         trusted_header = os.getenv("TRUSTED_IP_HEADER", "x-forwarded-for").lower()
         header_val = request.headers.get(trusted_header, "")
         if header_val:

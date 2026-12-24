@@ -7,8 +7,9 @@ import subprocess
 import time
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import pytest
 from apply_case import apply_case
 from fastapi.testclient import TestClient
 
@@ -217,3 +218,33 @@ def test_paused_run_survives_an_api_restart(tmp_path: Path, monkeypatch) -> None
     assert approved.status_code == 200
     assert approved.json()["pr_result"]["dry_run"] is True
     assert client.post(f"/api/runs/{state.run_id}/approve").status_code == 400
+
+
+@pytest.mark.parametrize("raw", ["1", "true", "TRUE", " yes ", "on", "On"])
+def test_allow_real_pr_accepts_common_truthy_values(raw: str, monkeypatch) -> None:
+    from api.main import _allow_real_pr
+
+    monkeypatch.setenv("ALLOW_REAL_PR", raw)
+    assert _allow_real_pr() is True
+
+
+@pytest.mark.parametrize("raw", ["", "0", "false", "no", "off", "enabled"])
+def test_allow_real_pr_falsy_values(raw: str, monkeypatch) -> None:
+    from api.main import _allow_real_pr
+
+    monkeypatch.setenv("ALLOW_REAL_PR", raw)
+    assert _allow_real_pr() is False
+
+
+def test_trust_proxy_on_uses_forwarded_ip(monkeypatch) -> None:
+    from api.main import _client_ip
+
+    monkeypatch.setenv("TRUST_PROXY", "on")
+    monkeypatch.delenv("TRUSTED_IP_HEADER", raising=False)
+    request = MagicMock()
+    request.headers = {"x-forwarded-for": "203.0.113.9, 198.51.100.7"}
+    request.client.host = "10.0.0.1"
+    assert _client_ip(request) == "198.51.100.7"
+
+    monkeypatch.setenv("TRUST_PROXY", "off")
+    assert _client_ip(request) == "10.0.0.1"

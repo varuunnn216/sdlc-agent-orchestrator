@@ -12,6 +12,8 @@ All notable documentation and repository updates to `sdlc-agent-orchestrator` ar
 - Cancelling a run now stops the agent instead of leaving it running in the background.
 - Removed the unused Gemini-only and Anthropic-only loops and the `anthropic` dependency.
 - Default limits are now 25 tool calls and 300 active seconds per run, to cover the extra agents.
+- `ALLOW_REAL_PR` and `TRUST_PROXY` now accept `on` like `DRY_RUN` does (`1`/`true`/`yes`/`on`), instead of silently treating `on` as disabled.
+- MCP `open_pr` now validates the branch name (git ref rules, no leading `-`) and strips surrounding whitespace before running git, instead of passing option-like or invalid names to `git checkout -B`.
 - `scripts/reset.py` now refuses a `--workdir` that is, contains or sits inside `sample-app/`, instead of deleting the sample app source.
 - `evals/run.py` now rejects zero, negative or non-numeric `--limit` / `--passes` / `--budget` values (a negative `--limit` used to silently drop cases from the end).
 - Eval runner no longer crashes when a `*_RPM` / `*_TPM` env var is set to `inf`; it falls back to the default limit like other invalid values.

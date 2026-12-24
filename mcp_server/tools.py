@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +20,7 @@ TEST_CONFIG_PREFIXES = ("package.json", "package-lock.json", "vite.config.", "vi
 MAX_SEARCH_RESULTS = 50
 MAX_SEARCH_FILE_BYTES = 500_000
 INTERNAL_KEYS = {"patch_file", "test_file"}
+_BAD_BRANCH_CHARS = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 
 def _env_flag(name: str) -> bool:
@@ -77,6 +79,35 @@ def resolve_scoped_path(workdir: Path, rel_path: str) -> Path:
         raise ValueError(f"Access to protected directory rejected: {rel_path}")
 
     return resolved
+
+
+def validate_branch_name(branch: str) -> str:
+    """
+    Return `branch` stripped of surrounding whitespace, or raise ValueError if git
+    would reject it (mirrors the main `git check-ref-format --branch` rules).
+
+    A leading `-` is rejected too, so the name can't be read as an option by
+    `git checkout -B <branch>` / `git push origin <branch>`.
+    """
+    name = (branch or "").strip()
+    problem = ""
+    if not name:
+        problem = "must be non-empty"
+    elif name.startswith("-"):
+        problem = "must not start with '-'"
+    elif _BAD_BRANCH_CHARS.search(name):
+        problem = "must not contain spaces, control characters or any of ~ ^ : ? * [ \\"
+    elif ".." in name or "@{" in name or "//" in name or name == "@":
+        problem = "must not contain '..', '@{' or '//', or be '@'"
+    elif name.startswith("/") or name.endswith(("/", ".")):
+        problem = "must not start or end with '/' or end with '.'"
+    elif name.endswith(".lock") or any(
+        part.startswith(".") or part.endswith(".lock") for part in name.split("/")
+    ):
+        problem = "path components must not start with '.' or end with '.lock'"
+    if problem:
+        raise ValueError(f"Invalid branch name {branch!r}: {problem}.")
+    return name
 
 
 def list_work_items(
@@ -264,8 +295,9 @@ def open_pr(
     cfg = config or MCPConfig()
     is_dry_run = cfg.dry_run if dry_run is None else dry_run
 
-    if not branch.strip() or not title.strip():
+    if not title.strip():
         raise ValueError("Branch and title must be non-empty.")
+    branch = validate_branch_name(branch)
 
     if is_dry_run:
         return {

@@ -18,6 +18,7 @@ from mcp_server.tools import (
     resolve_scoped_path,
     run_tests,
     search_code,
+    validate_branch_name,
     write_file,
 )
 
@@ -240,3 +241,31 @@ def test_search_code_is_scoped_and_literal(scoped_config: MCPConfig, tmp_path: P
     assert search_code("App.*", config=scoped_config) == []
     with pytest.raises(ValueError, match="non-empty"):
         search_code("  ", config=scoped_config)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["", "   ", "-f", "--orphan", "fix bug", "fix/..", "a..b", "a~1", "a^b", "x:y", "a?b",
+     "a*b", "a[b", "a\\b", "fix/", "/fix", "fix.", "fix.lock", "fix/.hidden", "a//b", "a@{1}", "@"],
+)
+def test_validate_branch_name_rejects_invalid(bad: str) -> None:
+    with pytest.raises(ValueError, match="Invalid branch name"):
+        validate_branch_name(bad)
+
+
+def test_validate_branch_name_strips_and_accepts_valid() -> None:
+    assert validate_branch_name("  agent/bug-1-a1b2c3 ") == "agent/bug-1-a1b2c3"
+    assert validate_branch_name("fix/BUG-2_v2") == "fix/BUG-2_v2"
+
+
+def test_open_pr_rejects_option_like_branch_before_running_git(scoped_config: MCPConfig) -> None:
+    token_cfg = MCPConfig(workdir=scoped_config.workdir, github_token="fake-token", dry_run=False)
+    with patch("mcp_server.tools.subprocess.run") as mock_sub:
+        with pytest.raises(ValueError, match="must not start with '-'"):
+            open_pr("--orphan", "Fix", "body", dry_run=False, config=token_cfg)
+        mock_sub.assert_not_called()
+
+
+def test_open_pr_dry_run_reports_stripped_branch(scoped_config: MCPConfig) -> None:
+    result = open_pr(" fix/bug-1 ", "Fix BUG-1", "", dry_run=True, config=scoped_config)
+    assert result["branch"] == "fix/bug-1"
