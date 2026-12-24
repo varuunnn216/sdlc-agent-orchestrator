@@ -59,3 +59,8 @@ export interface ErrorDetail {
   attempts?: number;
   retry_after_s?: number | null;
 }
+
+export interface Review {
+  verdict: 'approve' | 'request_changes' | 'unclear';
+  comments: string[];
+}

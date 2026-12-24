@@ -26,11 +26,13 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from apply_case import apply_case
 
 from agent.llm import get_llm_status, redact_secrets
-from agent.logger import DEFAULT_LOG_DIR, RunLogger
+from agent.logger import DEFAULT_LOG_DIR
+from agent.mcp_client import MCPConnectionError, MCPToolError
 from agent.orchestrator import (
     AgentConfig,
     RunState,
     approve_run,
+    load_run,
     reject_run,
     run_agent,
 )
@@ -116,6 +118,7 @@ class RunRecord:
         default_factory=list
     )
     lock: threading.Lock = field(default_factory=threading.Lock)
+    decision_lock: threading.Lock = field(default_factory=threading.Lock)
 
     def publish(self, event: dict[str, Any]) -> None:
         with self.lock:
@@ -126,6 +129,28 @@ class RunRecord:
 
 
 RUNS: dict[str, RunRecord] = {}
+
+
+def _get_record(run_id: str) -> RunRecord:
+    """Find a run in memory, or rebuild it from its checkpoint after a restart."""
+    record = RUNS.get(run_id)
+    if record is not None:
+        return record
+    loaded = load_run(run_id)
+    if loaded is None:
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    state, cfg = loaded
+    cfg.dry_run = cfg.dry_run or not _allow_real_pr()
+    events: list[dict[str, Any]] = [{"type": "plan", "run_id": run_id, "plan": state.plan}]
+    log_path = DEFAULT_LOG_DIR / f"{run_id}.json"
+    if log_path.exists():
+        steps = json.loads(log_path.read_text(encoding="utf-8"))["steps"]
+        events += [{"type": "step", "run_id": run_id, "step": s} for s in steps]
+    events.append({"type": "done", **asdict(state)})
+    record = RunRecord(run_id, state.item_id, cfg.workdir, cfg, state, events)
+    return RUNS.setdefault(run_id, record)
+
+
 DEMO_USAGE_LOCK = threading.Lock()
 DEMO_IP_COUNTS: dict[tuple[str, str], int] = {}
 DEMO_GLOBAL_COUNTS: dict[str, int] = {}
@@ -248,7 +273,7 @@ def start_run(request: Request, req: StartRunRequest) -> dict[str, Any]:
         DEMO_GLOBAL_COUNTS[day] = DEMO_GLOBAL_COUNTS.get(day, 0) + 1
 
     effective_dry_run = True if not _allow_real_pr() else req.dry_run
-    cfg = AgentConfig(workdir=workdir, dry_run=effective_dry_run)
+    cfg = AgentConfig(run_id=run_id, workdir=workdir, dry_run=effective_dry_run)
     initial_state = RunState(run_id=run_id, item_id=req.item_id, status="running")
     record = RunRecord(
         run_id=run_id,
@@ -269,7 +294,6 @@ def start_run(request: Request, req: StartRunRequest) -> dict[str, Any]:
     def _worker() -> None:
         try:
             final_state = run_agent(req.item_id, config=cfg, on_event=record.publish)
-            final_state.run_id = run_id
             record.state = final_state
             if (
                 final_state.error_detail
@@ -307,9 +331,7 @@ def start_run(request: Request, req: StartRunRequest) -> dict[str, Any]:
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str) -> dict[str, Any]:
     """Get current state and events for a run."""
-    record = RUNS.get(run_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    record = _get_record(run_id)
     return {
         **asdict(record.state),
         "events": record.events,
@@ -319,9 +341,7 @@ def get_run(run_id: str) -> dict[str, Any]:
 @app.get("/api/runs/{run_id}/stream")
 async def stream_run(run_id: str) -> StreamingResponse:
     """Stream live agent steps as Server-Sent Events (SSE)."""
-    record = RUNS.get(run_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    record = _get_record(run_id)
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -353,16 +373,22 @@ async def stream_run(run_id: str) -> StreamingResponse:
 @app.post("/api/runs/{run_id}/approve")
 def approve(run_id: str) -> dict[str, Any]:
     """Explicitly approve a paused run and open a PR (or dry-run PR)."""
-    record = RUNS.get(run_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    record = _get_record(run_id)
 
-    logger = RunLogger(run_id=run_id, item_id=record.item_id, log_dir=DEFAULT_LOG_DIR)
-    try:
-        updated = approve_run(record.state, config=record.config, logger=logger)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    record.state = updated
+    with record.decision_lock:
+        try:
+            updated = approve_run(record.state, config=record.config)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (MCPToolError, MCPConnectionError) as exc:
+            # The approval is checkpointed, so approving again retries only the PR step.
+            logging.getLogger("api.main").error(
+                "Publishing %s failed: %s", run_id, redact_secrets(str(exc))
+            )
+            raise HTTPException(
+                status_code=502, detail="Opening the PR failed. Approve again to retry."
+            ) from exc
+        record.state = updated
     shutil.rmtree(record.workdir, ignore_errors=True)
     return asdict(updated)
 
@@ -370,13 +396,14 @@ def approve(run_id: str) -> dict[str, Any]:
 @app.post("/api/runs/{run_id}/reject")
 def reject(run_id: str, req: RejectRunRequest) -> dict[str, Any]:
     """Reject a paused run and log the reason without committing."""
-    record = RUNS.get(run_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    record = _get_record(run_id)
 
-    logger = RunLogger(run_id=run_id, item_id=record.item_id, log_dir=DEFAULT_LOG_DIR)
-    updated = reject_run(record.state, reason=req.reason, logger=logger)
-    record.state = updated
+    with record.decision_lock:
+        try:
+            updated = reject_run(record.state, reason=req.reason, config=record.config)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        record.state = updated
     shutil.rmtree(record.workdir, ignore_errors=True)
     return asdict(updated)
 
@@ -384,10 +411,9 @@ def reject(run_id: str, req: RejectRunRequest) -> dict[str, Any]:
 @app.post("/api/runs/{run_id}/cancel")
 def cancel(run_id: str) -> dict[str, Any]:
     """Cancel an in-progress run safely."""
-    record = RUNS.get(run_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    record = _get_record(run_id)
 
+    record.config.cancel_event.set()
     if record.state.status == "running":
         record.state.status = "cancelled"
         record.publish(

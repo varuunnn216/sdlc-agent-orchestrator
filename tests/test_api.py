@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from apply_case import apply_case
 from fastapi.testclient import TestClient
 
 from agent.orchestrator import RunState
@@ -48,10 +52,18 @@ def test_run_lifecycle_approve_and_reject(tmp_path: Path) -> None:
             tests_passed=True,
         )
 
+    def fake_approve_run(state: RunState, config) -> RunState:
+        return replace(state, status="approved", pr_result={"dry_run": config.dry_run})
+
+    def fake_reject_run(state: RunState, reason: str, config) -> RunState:
+        return replace(state, status="rejected", reject_reason=reason)
+
     with (
         patch("api.main.RUNS_WORK_ROOT", tmp_path),
         patch("api.main.apply_case", side_effect=fake_apply),
         patch("api.main.run_agent", side_effect=fake_run_agent),
+        patch("api.main.approve_run", side_effect=fake_approve_run),
+        patch("api.main.reject_run", side_effect=fake_reject_run),
     ):
         start_res = client.post("/api/runs", json={"item_id": "BUG-1", "dry_run": True})
         assert start_res.status_code == 200
@@ -164,6 +176,48 @@ def test_demo_limits_fall_back_on_malformed_env(monkeypatch) -> None:
     monkeypatch.setenv("DEMO_MAX_RUNS_PER_IP_PER_DAY", "lots")
     resp = client.get("/api/demo-status")
     assert resp.status_code == 200
+
+
+def test_paused_run_survives_an_api_restart(tmp_path: Path, monkeypatch) -> None:
+    """Real graph and checkpoint: pause, forget everything in memory, then approve."""
+    from agent import orchestrator
+    from agent.llm import LLMResponse, NormalizedToolCall
+
+    db = tmp_path / "checkpoints.sqlite"
+    workdir = tmp_path / "run"
+    apply_case("BUG-1", workdir=workdir)
+    script = "test -f src/fix.ts"
+    (workdir / "package.json").write_text(json.dumps({"scripts": {"test": script}}), "utf-8")
+    subprocess.run(["git", "commit", "-qam", "fast test script"], cwd=workdir, check=True)
+
+    def reply(text: str, **args: str) -> LLMResponse:
+        calls = [NormalizedToolCall("1", "write_file", args)] if args else []
+        return LLMResponse(provider="fake", model="fake", text=text, tool_calls=calls)
+
+    script_iter = iter(
+        [
+            reply("Plan"),
+            reply("", path="src/fix.ts", content="export {};\n"),
+            reply("Done"),
+            reply('{"verdict": "approve", "comments": []}'),
+        ]
+    )
+    cfg = orchestrator.AgentConfig(
+        workdir=workdir, checkpoint_db=db, log_dir=tmp_path / "logs", dry_run=True
+    )
+    state = orchestrator.run_agent("BUG-1", config=cfg, llm=lambda **_: next(script_iter))
+    assert state.status == "awaiting_approval"
+
+    RUNS.clear()
+    monkeypatch.setattr("api.main.load_run", lambda rid: orchestrator.load_run(rid, db))
+    assert client.get("/api/runs/unknown").status_code == 404
+    body = client.get(f"/api/runs/{state.run_id}").json()
+    assert body["status"] == "awaiting_approval"
+    assert "fix.ts" in body["diff"]
+    approved = client.post(f"/api/runs/{state.run_id}/approve")
+    assert approved.status_code == 200
+    assert approved.json()["pr_result"]["dry_run"] is True
+    assert client.post(f"/api/runs/{state.run_id}/approve").status_code == 400
 
 
 @pytest.mark.parametrize("raw", ["1", "true", "TRUE", " yes ", "on", "On"])

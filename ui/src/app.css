@@ -1,0 +1,55 @@
+/* Hallmark · v2.0.0 · redesign of the SDLC Agent Orchestrator demo · system: Astryx 0.7 (locked, theme sdlc extends neutral, dark) · genre: modern-minimal · job: try a live run · signature: every agent action shown as an MCP call in the code face · hero: split, headline left, Hairline relay figure right · nav: Astryx TopNav, wordmark and three links, run count at the end · footer: one line, the action repeated */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, no product screenshot in the hero; the recorded BUG-1 diff carries the proof lower down instead of a stock picture */
+/* Hallmark · waive 26b · every control on this page is an Astryx Button, Link or Switch · Astryx's own stylesheet draws their pressed and disabled states, so this page adds none */
+/* Hallmark · waive 72 · the edge sits inside Astryx CodeDiff · the recorded BUG-1 diff renders in the CodeDiff frame Astryx draws, not a box this page draws */
+/* Everything else is Astryx components and tokens. This file holds only what no component covers. */
+
+html,
+body {
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--color-accent-muted);
+  color: var(--color-text-primary);
+}
+
+html {
+  caret-color: var(--color-text-primary);
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+/* The Hairline figure reads its colors from the theme, not from its own defaults. */
+.hero-figure {
+  --hairline-plate: var(--color-background-body);
+  --hairline-hi: var(--color-text-primary);
+  --hairline-edge: var(--color-text-secondary);
+  --hairline-mid: var(--color-border-emphasized);
+  --hairline-lo: var(--color-border);
+  min-width: 0;
+}
+
+/* The figure takes arrow keys, so it needs the system's focus ring like every Astryx control. */
+.hero-figure :focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* The agent track is an ordered list laid out by HStack; drop the list markers and indent. */
+.agent-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Phones: the product name keeps the nav; the run count drops out, and the cap banner still shows when it runs out. */
+@media (max-width: 720px) {
+  .nav-demo-summary {
+    display: none;
+  }
+}
+
+/* Tool names are identifiers: they wrap between chips, never inside one. */
+.roles-table code {
+  white-space: nowrap;
+}

@@ -1,9 +1,9 @@
 FROM python:3.12-slim
 
-# Install Node.js 20 + git for Vitest test execution inside isolated sandboxes
+# Install Node.js 22 (Vitest 5 needs 22.12+) + git for Vitest test execution inside isolated sandboxes
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl git ca-certificates \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 

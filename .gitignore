@@ -20,3 +20,6 @@ dist/
 logs/
 *.log
 .DS_Store
+
+# Hallmark render screenshots
+ui/.hallmark/

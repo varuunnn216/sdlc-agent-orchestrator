@@ -15,8 +15,16 @@ import httpx
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_WORKDIR = REPO_ROOT / ".work" / "sample-app"
 FORBIDDEN_SEGMENTS = {".git", "node_modules"}
+# Files that decide whether the tests pass. An agent that can edit them can fake a pass.
+TEST_CONFIG_PREFIXES = ("package.json", "package-lock.json", "vite.config.", "vitest.", "tsconfig")
+MAX_SEARCH_RESULTS = 50
+MAX_SEARCH_FILE_BYTES = 500_000
 INTERNAL_KEYS = {"patch_file", "test_file"}
 _BAD_BRANCH_CHARS = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass
@@ -25,6 +33,7 @@ class MCPConfig:
 
     repo_root: Path = REPO_ROOT
     workdir: Path = DEFAULT_WORKDIR
+    protect_tests: bool = False
     github_token: str = field(default_factory=lambda: os.getenv("GITHUB_TOKEN", ""))
     github_repo: str = field(
         default_factory=lambda: os.getenv("GITHUB_REPO", "varuunnn216/sdlc-agent-orchestrator")
@@ -32,9 +41,7 @@ class MCPConfig:
     github_base_branch: str = field(
         default_factory=lambda: os.getenv("GITHUB_BASE_BRANCH", "main")
     )
-    dry_run: bool = field(
-        default_factory=lambda: os.getenv("DRY_RUN", "").strip().lower() in {"1", "true", "yes", "on"}
-    )
+    dry_run: bool = field(default_factory=lambda: _env_flag("DRY_RUN"))
 
 
 def _sanitize_item(item: dict[str, Any]) -> dict[str, Any]:
@@ -146,6 +153,70 @@ def read_file(path: str, config: MCPConfig | None = None) -> str:
         ) from exc
 
 
+def list_files(config: MCPConfig | None = None) -> list[str]:
+    """List every file in the working copy, skipping protected directories and symlinks."""
+    cfg = config or MCPConfig()
+    files: list[str] = []
+    for folder, dirs, names in os.walk(cfg.workdir):
+        dirs[:] = [d for d in dirs if d not in FORBIDDEN_SEGMENTS]
+        for name in names:
+            path = Path(folder) / name
+            if not path.is_symlink():
+                files.append(path.relative_to(cfg.workdir).as_posix())
+    return sorted(files)
+
+
+def search_code(query: str, config: MCPConfig | None = None) -> list[dict[str, Any]]:
+    """Find lines containing `query` (literal, case-insensitive) in the working copy."""
+    cfg = config or MCPConfig()
+    needle = query.strip().lower()
+    if not needle:
+        raise ValueError("Search query must be non-empty.")
+    matches: list[dict[str, Any]] = []
+    for rel in list_files(cfg):
+        path = cfg.workdir / rel
+        if path.name == "package-lock.json" or path.stat().st_size > MAX_SEARCH_FILE_BYTES:
+            continue
+        for number, line in enumerate(path.read_text("utf-8", errors="ignore").splitlines(), 1):
+            if needle in line.lower():
+                matches.append({"path": rel, "line": number, "text": line.strip()[:200]})
+                if len(matches) >= MAX_SEARCH_RESULTS:
+                    return matches
+    return matches
+
+
+def get_diff(config: MCPConfig | None = None) -> str:
+    """Return the working copy's uncommitted changes, including new files."""
+    cfg = config or MCPConfig()
+    _git(cfg, "add", "-N", ".")
+    return _git(cfg, "diff")
+
+
+def _git(cfg: MCPConfig, *args: str) -> str:
+    """Run git quietly. The stdio server's stdin/stdout carry the MCP protocol, so a
+    child process must never read from or print to them."""
+    result = subprocess.run(
+        ["git", *args],
+        cwd=cfg.workdir,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise ValueError(f"git {args[0]} failed: {result.stderr.strip()[:500]}")
+    return result.stdout
+
+
+def _is_protected(cfg: MCPConfig, target: Path) -> bool:
+    """True for test/build config, and for test files that existed before the agent ran."""
+    if target.name.startswith(TEST_CONFIG_PREFIXES):
+        return True
+    rel = target.relative_to(cfg.workdir.resolve()).as_posix()
+    is_test = "/test/" in f"/{rel}" or ".test." in target.name
+    return is_test and bool(_git(cfg, "ls-tree", "--name-only", "HEAD", "--", rel).strip())
+
+
 def write_file(
     path: str, content: str, config: MCPConfig | None = None
 ) -> dict[str, Any]:
@@ -154,6 +225,8 @@ def write_file(
     target = resolve_scoped_path(cfg.workdir, path)
     if target.is_dir():
         raise ValueError(f"Cannot write {path}: it is a directory, not a file.")
+    if cfg.protect_tests and _is_protected(cfg, target):
+        raise ValueError(f"Cannot write {path}: existing tests and test config are read-only.")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return {"path": path, "bytes_written": len(content.encode("utf-8"))}
@@ -181,6 +254,7 @@ def run_tests(config: MCPConfig | None = None, timeout: int = 60) -> dict[str, A
             ["npm", "test"],
             cwd=cfg.workdir,
             env=env,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -239,21 +313,11 @@ def open_pr(
         raise ValueError("GITHUB_TOKEN is required to open a real PR.")
 
     # Create branch, commit changes in workdir, and push to origin if configured.
-    subprocess.run(["git", "checkout", "-B", branch], cwd=cfg.workdir, check=True)
-    subprocess.run(["git", "add", "-A"], cwd=cfg.workdir, check=True)
-    subprocess.run(
-        ["git", "commit", "--allow-empty", "-m", title],
-        cwd=cfg.workdir,
-        check=True,
-    )
-
-    remotes = subprocess.run(
-        ["git", "remote"], cwd=cfg.workdir, capture_output=True, text=True, check=True
-    ).stdout.split()
-    if "origin" in remotes:
-        subprocess.run(
-            ["git", "push", "-u", "origin", branch], cwd=cfg.workdir, check=True
-        )
+    _git(cfg, "checkout", "-B", branch)
+    _git(cfg, "add", "-A")
+    _git(cfg, "commit", "--allow-empty", "-m", title)
+    if "origin" in _git(cfg, "remote").split():
+        _git(cfg, "push", "-u", "origin", branch)
 
     response = httpx.post(
         f"https://api.github.com/repos/{cfg.github_repo}/pulls",

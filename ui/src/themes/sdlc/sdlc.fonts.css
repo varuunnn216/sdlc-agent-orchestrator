@@ -1,0 +1,4 @@
+/* Fonts for the sdlc theme: Figtree from Neutral for text, JetBrains Mono for code and tool calls. */
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';

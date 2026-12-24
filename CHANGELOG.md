@@ -3,6 +3,19 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- **UI rebuilt on Meta's Astryx design system** (React 19, a dark `sdlc` theme extending Neutral): the landing page now shows the agent graph, each role's tool allowlist, the MCP server's tools and a recorded BUG-1 diff, with a Hairline relay figure in the hero; the run view shows agents, MCP calls (including the coder handoff) and the diff via Astryx `ChatToolCalls` and `CodeDiff`. React Bits components and the animated background are gone, and both run pages share one `useAgentRun` hook.
+- The coder now hands off to the tester after two re-reads of unchanged files following an edit, instead of spending the run's tool-call limit on them. The handoff is logged and sent as a `handoff` event.
+- LLM calls now give 429 waits and other failures (5xx, timeouts, malformed `tool_use_failed` calls) separate retry budgets, and a run that ends on a non-429 error reports `provider_unavailable` instead of "Today's free AI capacity is used up".
+- Security: upgraded the sample app's test tools (Vitest 5, jsdom 29, jest-dom 8), clearing 8 npm advisories, 3 of them critical. They need Node 22.12+, so the Docker image now uses Node 22.
+- **Multi-agent workflow:** replaced the single agent loop with a LangGraph workflow of planner, coder, tester and reviewer, with bounded retries and SQLite checkpoints. Runs can be approved after an API restart, and `--resume` continues a crashed run.
+- Fixed the coder losing files it had just read: context compaction wiped every `read_file` result older than the last two tool calls, forcing repeat reads. It now keeps one current copy of each file and drops only copies replaced by a newer read or write.
+- **Agents now use the MCP server** over stdio instead of importing its functions. Added `list_files`, `search_code` and `get_diff`.
+- MCP server: the working copy comes from `SDLC_WORKDIR`, `DRY_RUN` can no longer be overridden by a caller, and existing tests and test config can be made read-only.
+- Fixed `open_pr` letting git print to stdout, which is the MCP protocol channel.
+- Fixed approval and rejection overwriting a run's step log.
+- Cancelling a run now stops the agent instead of leaving it running in the background.
+- Removed the unused Gemini-only and Anthropic-only loops and the `anthropic` dependency.
+- Default limits are now 25 tool calls and 300 active seconds per run, to cover the extra agents.
 - `ALLOW_REAL_PR` and `TRUST_PROXY` now accept `on` like `DRY_RUN` does (`1`/`true`/`yes`/`on`), instead of silently treating `on` as disabled.
 - MCP `open_pr` now validates the branch name (git ref rules, no leading `-`) and strips surrounding whitespace before running git, instead of passing option-like or invalid names to `git checkout -B`.
 - `scripts/reset.py` now refuses a `--workdir` that is, contains or sits inside `sample-app/`, instead of deleting the sample app source.

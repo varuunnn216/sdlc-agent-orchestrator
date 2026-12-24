@@ -361,34 +361,18 @@ def test_429_daily_quota_fails_over_without_sleeping() -> None:
     assert delay == pytest.approx(514.0)
 
 
-def test_token_budget_and_context_compaction() -> None:
-    from agent.orchestrator import (
-        AgentConfig,
-        _prune_stale_tool_results,
-        _truncate_file_output,
-        resolve_token_budget,
-    )
+def test_token_budget_and_file_truncation() -> None:
+    from agent.orchestrator import AgentConfig, resolve_token_budget
+    from agent.workflow import truncate_file_output
 
     assert resolve_token_budget(AgentConfig(), "gemini", "gemini-3.6-flash") == 150_000
     assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 50_000
 
     long_file = "\n".join(f"line {i}" for i in range(400))
-    truncated = _truncate_file_output(long_file, max_lines=300)
+    truncated = truncate_file_output(long_file, max_lines=300)
     assert "100 lines omitted from 400-line file" in truncated
     assert "line 0" in truncated
     assert "line 399" in truncated
-
-    msgs = [
-        {"role": "tool", "name": "read_file", "content": "a\nb\nc"},
-        {"role": "tool", "name": "run_tests", "content": {"passed": False, "output": "big"}},
-        {"role": "tool", "name": "read_file", "content": "recent 1"},
-        {"role": "tool", "name": "run_tests", "content": {"passed": True, "output": "recent 2"}},
-    ]
-    _prune_stale_tool_results(msgs, keep_recent=2)
-    assert "stale read_file result omitted" in msgs[0]["content"]
-    assert msgs[1]["content"]["note"] == "[stale test output omitted]"
-    assert msgs[2]["content"] == "recent 1"
-    assert msgs[3]["content"]["output"] == "recent 2"
 
 
 def test_ollama_provider_configuration_and_wait_s_tracking(monkeypatch) -> None:
@@ -416,3 +400,96 @@ def test_ollama_provider_configuration_and_wait_s_tracking(monkeypatch) -> None:
 
     assert resp.provider == "ollama"
     assert resp.wait_s >= 2.0
+
+
+_TOOL_USE_FAILED_BODY = json.dumps(
+    {
+        "error": {
+            "message": "Failed to parse tool call arguments as JSON",
+            "type": "invalid_request_error",
+            "code": "tool_use_failed",
+        }
+    }
+)
+_PER_MINUTE_429_BODY = json.dumps(
+    {"error": {"message": "Rate limit reached on tokens per minute (TPM). Please try again in 2s."}}
+)
+
+
+def test_tool_use_failed_still_retried_after_rate_limit_waits(monkeypatch) -> None:
+    """Short 429 waits must not use up the retry for a malformed tool call (eval STORY-1 stop)."""
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "groq")
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    responses = [
+        httpx.Response(429, text=_PER_MINUTE_429_BODY),
+        httpx.Response(429, text=_PER_MINUTE_429_BODY),
+        httpx.Response(429, text=_PER_MINUTE_429_BODY),
+        httpx.Response(400, text=_TOOL_USE_FAILED_BODY),
+        httpx.Response(200, json=_openai_tool_json("write_file", "src/App.tsx")),
+    ]
+    sleeps: list[float] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return responses.pop(0)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as mock_http:
+        resp = llm_call(
+            messages=[{"role": "user", "content": "hi"}],
+            http_client=mock_http,
+            sleep_fn=sleeps.append,
+        )
+
+    assert responses == []
+    assert resp.provider == "groq"
+    assert resp.attempts == 5
+    assert len(sleeps) == 4
+
+
+def test_repeated_tool_use_failed_reports_provider_unavailable_not_quota(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "groq")
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(400, text=_TOOL_USE_FAILED_BODY)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as mock_http,
+        pytest.raises(LLMError) as exc_info,
+    ):
+        llm_call(
+            messages=[{"role": "user", "content": "hi"}],
+            http_client=mock_http,
+            sleep_fn=lambda _s: None,
+        )
+
+    assert calls == 2
+    assert exc_info.value.kind == "provider_unavailable"
+    assert "tool_use_failed" in exc_info.value.message
+    assert "capacity" not in exc_info.value.message
+
+
+def test_exhausted_rate_limits_still_report_quota_exhausted(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "groq")
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, text=_PER_MINUTE_429_BODY)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as mock_http,
+        pytest.raises(LLMError) as exc_info,
+    ):
+        llm_call(
+            messages=[{"role": "user", "content": "hi"}],
+            http_client=mock_http,
+            sleep_fn=lambda _s: None,
+        )
+
+    assert exc_info.value.kind == "quota_exhausted"
+    assert exc_info.value.attempts == 4

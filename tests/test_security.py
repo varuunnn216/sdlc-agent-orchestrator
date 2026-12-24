@@ -21,7 +21,7 @@ def test_run_tests_uses_clean_env_without_secrets(tmp_path: Path, monkeypatch) -
 
     captured_env: dict[str, str] = {}
 
-    def fake_run(cmd, cwd, env, capture_output, text, timeout, check):
+    def fake_run(cmd, env, **_kwargs):
         captured_env.update(env)
         return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
@@ -87,10 +87,15 @@ def test_api_security_headers_body_cap_proxy_ip_and_workdir_cleanup(
             tests_passed=True,
         )
 
+    def fake_reject_run(state: RunState, reason: str, config) -> RunState:
+        state.status = "rejected"
+        return state
+
     with (
         patch("api.main.RUNS_WORK_ROOT", tmp_path),
         patch("api.main.apply_case", side_effect=fake_apply),
         patch("api.main.run_agent", side_effect=fake_run_agent),
+        patch("api.main.reject_run", side_effect=fake_reject_run),
     ):
         r1 = client.post(
             "/api/runs",
