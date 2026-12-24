@@ -1,362 +1,291 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { CountUp } from '../components/reactbits/CountUp';
-import { FadeContent } from '../components/reactbits/FadeContent';
-import { LogoLoop } from '../components/reactbits/LogoLoop';
-import { MagicBento, type BentoItem } from '../components/reactbits/MagicBento';
-import { useRipple } from '../components/reactbits/Ripple';
-import { SplitText } from '../components/reactbits/SplitText';
-import { SpotlightCard } from '../components/reactbits/SpotlightCard';
-import './LandingPage.css';
+import { Relay } from '@lucasmarkes/hairline/react';
+import { Button } from '@astryxdesign/core/Button';
+import { Code } from '@astryxdesign/core/Code';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { CodeDiff } from '@astryxdesign/core/CodeDiff';
+import { Divider } from '@astryxdesign/core/Divider';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Layout } from '@astryxdesign/core/Layout';
+import { Link } from '@astryxdesign/core/Link';
+import { Table } from '@astryxdesign/core/Table';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
+import { REPO_URL } from '../components/SiteNav';
 
-interface PreviewStep {
-  key: string;
-  label: string;
-  badge: string;
-  renderDetail: () => ReactNode;
+type Role = {
+  agent: string;
+  calls: string[];
+  limit: string;
+};
+
+/** Each role's tool allowlist, as enforced in agent/workflow.py. */
+const ROLES: Role[] = [
+  { agent: 'Planner', calls: ['read_file', 'search_code'], limit: 'Read only' },
+  {
+    agent: 'Coder',
+    calls: ['read_file', 'search_code', 'write_file'],
+    limit: 'Cannot edit existing tests',
+  },
+  { agent: 'Tester', calls: ['run_tests'], limit: 'Plain code, no model' },
+  { agent: 'Reviewer', calls: [], limit: 'Sees only the ticket and diff' },
+  { agent: 'You', calls: [], limit: 'Approves before any commit' },
+];
+
+/** The tools the project's own MCP server exposes (mcp_server/server.py). */
+const TOOLS = [
+  'list_work_items',
+  'get_work_item',
+  'list_files',
+  'read_file',
+  'search_code',
+  'write_file',
+  'run_tests',
+  'get_diff',
+  'open_pr',
+];
+
+/** The three rules the server enforces whatever the caller asks. */
+const RULES: { tool: string; rule: string }[] = [
+  { tool: 'write_file', rule: 'Existing tests and test config stay read-only' },
+  { tool: 'run_tests', rule: 'Runs Vitest with no secrets in its environment' },
+  { tool: 'open_pr', rule: 'Dry run, unless the server itself allows real PRs' },
+];
+
+/** The diff from recorded run bug-1-98645c47, unedited. */
+const BUG_1_PATCH = `diff --git a/src/utils/cart.ts b/src/utils/cart.ts
+index 427641f..7d35830 100644
+--- a/src/utils/cart.ts
++++ b/src/utils/cart.ts
+@@ -54,7 +54,7 @@ export function removeFromCart(items: CartItem[], productId: string): CartItem[]
+
+ export function calculateSubtotal(items: CartItem[]): number {
+   return items.reduce(
+-    (sum, item) => sum + item.product.price,
++    (sum, item) => sum + item.product.price * item.quantity,
+     0
+   );
+ }
+`;
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return true;
+  }
 }
 
-const PREVIEW_STEPS: PreviewStep[] = [
-  {
-    key: 'plan',
-    label: 'Plan',
-    badge: '01',
-    renderDetail: () => (
-      <>
-        Inspected <code className="preview-inline-code">Cart.tsx</code> and{' '}
-        <code className="preview-inline-code">cart.test.ts</code> to locate the
-        subtotal calculation.
-      </>
-    ),
-  },
-  {
-    key: 'edit',
-    label: 'edit file',
-    badge: '02',
-    renderDetail: () => (
-      <>
-        <code className="preview-inline-code">write_file()</code> updated{' '}
-        <code className="preview-inline-code">src/utils/cart.ts</code> to
-        multiply <code className="preview-inline-code">item.price</code> by{' '}
-        <code className="preview-inline-code">item.quantity</code>.
-      </>
-    ),
-  },
-  {
-    key: 'test',
-    label: 'run tests',
-    badge: '03',
-    renderDetail: () => (
-      <>
-        <code className="preview-inline-code">run_tests()</code> returned
-        Vitest: 12 passed, 0 failed in 0.41 s.
-      </>
-    ),
-  },
-  {
-    key: 'diff',
-    label: 'diff',
-    badge: '04',
-    renderDetail: () => (
-      <>
-        Generated diff replacing{' '}
-        <code className="preview-inline-code">sum + item.price</code> with{' '}
-        <code className="preview-inline-code">
-          sum + item.price * item.quantity
-        </code>
-        .
-      </>
-    ),
-  },
-  {
-    key: 'approve',
-    label: 'Approve',
-    badge: '05',
-    renderDetail: () => (
-      <>Awaiting human approval before creating a dry-run PR.</>
-    ),
-  },
-];
+function Hero() {
+  return (
+    <VStack
+      as="section"
+      aria-label="Introduction"
+      minHeight="min(calc(100dvh - 56px), 720px)"
+      vAlign="center"
+    >
+      <Grid columns={{ minWidth: 360, max: 2 }} gap={10} align="center">
+        <VStack gap={5} hAlign="start">
+          <Heading level={1} type="display-1" textWrap="balance">
+            Agents fix tickets.
+            <br />
+            You approve the PR.
+          </Heading>
+          <Text type="large" color="secondary" textWrap="pretty">
+            A planner, coder, tester and reviewer work through an MCP server.
+          </Text>
+          <HStack gap={3} wrap="wrap">
+            <Button label="Watch a live run" variant="primary" size="lg" href="/fix" />
+            <Button
+              label="Read the code"
+              size="lg"
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+            />
+          </HStack>
+        </VStack>
+        <VStack className="hero-figure">
+          <Relay
+            play={!prefersReducedMotion()}
+            intensity={0.5}
+            theme="dark"
+            aria-label="An orchestrator hub with four branches; the path to the branch under the pointer lights up hop by hop"
+          />
+        </VStack>
+      </Grid>
+    </VStack>
+  );
+}
 
-const HOW_IT_WORKS_ITEMS: BentoItem[] = [
-  {
-    id: 'step-1',
-    step: 'Step 01',
-    title: 'Read the ticket',
-    description:
-      'Pulls the bug report, reproduction steps, and expected behavior directly from the backlog.',
-    icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="8" y1="13" x2="16" y2="13" />
-      </svg>
-    ),
-  },
-  {
-    id: 'step-2',
-    step: 'Step 02',
-    title: 'Planner and coder agents',
-    description:
-      'A read-only planner inspects the code, then a coder edits an isolated copy. Both work only through an MCP server.',
-    icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="16 18 22 12 16 6" />
-        <polyline points="8 6 2 12 8 18" />
-      </svg>
-    ),
-  },
-  {
-    id: 'step-3',
-    step: 'Step 03',
-    title: 'Tester and reviewer',
-    description:
-      'Vitest runs after every edit, then a reviewer agent checks the diff. Failures go back to the coder, with limited retries.',
-    icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="20 6 9 17 4 12" />
-      </svg>
-    ),
-  },
-  {
-    id: 'step-4',
-    step: 'Step 04',
-    title: 'Human approval, then PR',
-    description:
-      'Pauses with a full diff and test summary. Nothing commits or opens a PR until you explicitly approve.',
-    icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="18" cy="18" r="3" />
-        <circle cx="6" cy="6" r="3" />
-        <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-        <line x1="6" y1="9" x2="6" y2="21" />
-      </svg>
-    ),
-  },
-];
+function Workflow() {
+  // On a phone the tool names need the width; the limits column returns on wider screens.
+  const isNarrow = useMediaQuery('(max-width: 640px)');
+  return (
+    <VStack as="section" gap={5} id="how-it-works" paddingBlock={10}>
+      <VStack gap={2} maxWidth={640}>
+        <Heading level={2} type="display-3">
+          Four agents, one graph
+        </Heading>
+        <Text color="secondary" textWrap="pretty">
+          Each role gets only the tools it needs.
+        </Text>
+      </VStack>
+      <VStack className="roles-table">
+        <Table<Role>
+          data={ROLES}
+          idKey="agent"
+          verticalAlign="top"
+          columns={[
+            {
+              key: 'agent',
+              header: 'Role',
+              width: { type: 'pixel', value: 140 },
+              renderCell: (r) => <Text weight="medium">{r.agent}</Text>,
+            },
+            {
+              key: 'calls',
+              header: 'Can call',
+              renderCell: (r) =>
+                r.calls.length === 0 ? (
+                  <Text color="secondary">No tools</Text>
+                ) : (
+                  <HStack gap={2} wrap="wrap">
+                    {r.calls.map((c) => (
+                      <Code key={c}>{c}</Code>
+                    ))}
+                  </HStack>
+                ),
+            },
+            ...(isNarrow
+              ? []
+              : [
+                  {
+                    key: 'limit',
+                    header: 'Held to',
+                    renderCell: (r: Role) => <Text color="secondary">{r.limit}</Text>,
+                  },
+                ]),
+          ]}
+        />
+      </VStack>
+    </VStack>
+  );
+}
 
-const TECH_STACK = [
-  'React',
-  'TypeScript',
-  'FastAPI',
-  'Python',
-  'MCP',
-  'Claude API',
-  'Vitest',
-  'Docker',
-  'GitHub Actions',
-];
+function McpServer() {
+  return (
+    <VStack as="section" gap={6} paddingBlock={10} aria-labelledby="mcp-heading">
+      <VStack gap={2} maxWidth={640}>
+        <Heading level={2} type="display-3" id="mcp-heading">
+          Its own MCP server
+        </Heading>
+        <Text color="secondary" textWrap="pretty">
+          Every read, write and test run goes through it, inside a throwaway copy of the app.
+        </Text>
+      </VStack>
+      <HStack gap={2} wrap="wrap">
+        {TOOLS.map((name) => (
+          <Code key={name}>{name}</Code>
+        ))}
+      </HStack>
+      <Grid columns={{ minWidth: 240, max: 3 }} gap={6}>
+        {RULES.map(({ tool, rule }) => (
+          <VStack key={tool} gap={2} hAlign="start">
+            <Code>{tool}</Code>
+            <Text textWrap="pretty">{rule}</Text>
+          </VStack>
+        ))}
+      </Grid>
+    </VStack>
+  );
+}
+
+function RecordedRun() {
+  return (
+    <VStack as="section" gap={5} paddingBlock={10}>
+      <VStack gap={2} maxWidth={640}>
+        <Heading level={2} type="display-3">
+          One recorded run
+        </Heading>
+        <Text color="secondary" textWrap="pretty">
+          BUG-1, cart subtotal ignored quantity. The first attempt failed its tests on a stray
+          brace; the second passed and the reviewer approved.
+        </Text>
+      </VStack>
+      <CodeDiff source={{ patch: BUG_1_PATCH }} changeIndicator="bars" collapsible={false} />
+    </VStack>
+  );
+}
+
+function EvalResults() {
+  if (!__EVAL_STATS__) return null;
+  const stats = __EVAL_STATS__;
+  const figures = [
+    { label: 'Cases passed', value: `${Math.round(stats.successRate)}%` },
+    { label: 'Tool calls per case', value: Math.round(stats.avgToolCalls) },
+    { label: 'Seconds per case', value: Math.round(stats.avgTimeSec) },
+    { label: 'Cases', value: stats.totalCases },
+  ];
+  return (
+    <VStack as="section" gap={5} paddingBlock={10} data-testid="eval-stats-section">
+      <VStack gap={2}>
+        <Heading level={2} type="display-3">
+          Measured, not claimed
+        </Heading>
+        <Text color="secondary">From evals/results/latest.md, read when the site is built.</Text>
+      </VStack>
+      <HStack gap={10} wrap="wrap">
+        {figures.map((f) => (
+          <VStack key={f.label} gap={1}>
+            <Text type="display-3" hasTabularNumbers>
+              {f.value}
+            </Text>
+            <Text type="supporting" color="secondary">
+              {f.label}
+            </Text>
+          </VStack>
+        ))}
+      </HStack>
+    </VStack>
+  );
+}
+
+function Footer() {
+  return (
+    <VStack as="footer" gap={6} paddingBlockStart={10} paddingBlockEnd={10}>
+      <Divider />
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={4}>
+        <VStack gap={1}>
+          <Text weight="medium">Pick a bug and watch it get fixed</Text>
+          <Text type="supporting" color="secondary">
+            Built by Varun Singh with React, Astryx, FastAPI, LangGraph and Vitest
+          </Text>
+        </VStack>
+        <HStack gap={4} vAlign="center">
+          <Link href={REPO_URL} isExternalLink>
+            Source on GitHub
+          </Link>
+          <Button label="Watch a live run" variant="primary" size="lg" href="/fix" />
+        </HStack>
+      </HStack>
+    </VStack>
+  );
+}
 
 export function LandingPage() {
-  const [activePreviewIdx, setActivePreviewIdx] = useState(0);
-  const primaryRipple = useRipple();
-  const secondaryRipple = useRipple();
-  const finalRipple = useRipple();
-
-  useEffect(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setActivePreviewIdx(PREVIEW_STEPS.length - 1);
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      setActivePreviewIdx((prev) => (prev + 1) % PREVIEW_STEPS.length);
-    }, 1800);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const handleScrollToHowItWorks = () => {
-    const el = document.getElementById('how-it-works');
-    if (!el) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
-  };
-
   return (
-    <div className="landing-shell">
-      {/* a) Hero */}
-      <section className="landing-hero">
-        <FadeContent>
-          <h1 className="landing-title">
-            <SplitText text="SDLC Agent Orchestrator" />
-          </h1>
-          <p className="landing-pitch">
-            An AI agent that reads a ticket, fixes the code, runs the tests, and
-            waits for your approval.
-          </p>
-          <div className="landing-cta-row">
-            <Link
-              to="/fix"
-              className="primary-btn landing-btn rb-ripple-host"
-              onPointerDown={primaryRipple.trigger}
-              data-testid="hero-fix-btn"
-            >
-              Fix a bug
-              {primaryRipple.rippleLayer}
-            </Link>
-            <button
-              type="button"
-              className="secondary-btn landing-btn rb-ripple-host"
-              onPointerDown={secondaryRipple.trigger}
-              onClick={handleScrollToHowItWorks}
-            >
-              See how it works
-              {secondaryRipple.rippleLayer}
-            </button>
-          </div>
-        </FadeContent>
-      </section>
-
-      {/* b) Live preview strip */}
-      <FadeContent onScroll delayMs={40}>
-        <section className="landing-section" aria-label="Live preview">
-          <SpotlightCard className="preview-strip">
-            <div className="preview-strip-header">
-              <span className="preview-strip-label">Simulated Agent Run</span>
-            </div>
-            <div className="preview-steps-row" role="list">
-              {PREVIEW_STEPS.map((step, idx) => {
-                const isActive = idx === activePreviewIdx;
-                const isDone = idx < activePreviewIdx;
-                return (
-                  <div
-                    key={step.key}
-                    role="listitem"
-                    className={`preview-step-pill ${
-                      isActive ? 'active' : isDone ? 'done' : ''
-                    }`.trim()}
-                  >
-                    <span className="preview-step-num">{step.badge}</span>
-                    <span>{step.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="preview-result" aria-live="off">
-              {PREVIEW_STEPS[activePreviewIdx].renderDetail()}
-            </p>
-          </SpotlightCard>
-        </section>
-      </FadeContent>
-
-      {/* c) How it works */}
-      <FadeContent onScroll>
-        <section id="how-it-works" className="landing-section">
-          <div className="landing-section-head">
-            <h2>How it works</h2>
-            <p>Four deterministic stages from ticket to human-reviewed PR.</p>
-          </div>
-          <MagicBento items={HOW_IT_WORKS_ITEMS} />
-        </section>
-      </FadeContent>
-
-      {/* d) Stats (build-time from evals/results/latest.md; hidden if missing) */}
-      {__EVAL_STATS__ && (
-        <FadeContent onScroll>
-          <section className="landing-section" data-testid="eval-stats-section">
-            <div className="landing-section-head">
-              <h2>Measured evaluation results</h2>
-              <p>Read directly from evals/results/latest.md at build time.</p>
-            </div>
-            <div className="stats-grid">
-              <SpotlightCard className="stat-card">
-                <span className="stat-label">Success rate</span>
-                <strong className="stat-value">
-                  <CountUp to={Math.round(__EVAL_STATS__.successRate)} />%
-                </strong>
-              </SpotlightCard>
-              <SpotlightCard className="stat-card">
-                <span className="stat-label">Avg tool calls</span>
-                <strong className="stat-value">
-                  <CountUp to={Math.round(__EVAL_STATS__.avgToolCalls)} />
-                </strong>
-              </SpotlightCard>
-              <SpotlightCard className="stat-card">
-                <span className="stat-label">Avg time</span>
-                <strong className="stat-value">
-                  <CountUp to={Math.round(__EVAL_STATS__.avgTimeSec)} />s
-                </strong>
-              </SpotlightCard>
-              <SpotlightCard className="stat-card">
-                <span className="stat-label">Eval cases</span>
-                <strong className="stat-value">
-                  <CountUp to={__EVAL_STATS__.totalCases} />
-                </strong>
-              </SpotlightCard>
-            </div>
-          </section>
-        </FadeContent>
-      )}
-
-      {/* e) Tech stack */}
-      <FadeContent onScroll>
-        <section className="landing-section">
-          <div className="landing-section-head">
-            <h2>Tech stack</h2>
-          </div>
-          <LogoLoop items={TECH_STACK} />
-        </section>
-      </FadeContent>
-
-      {/* f) Safety section */}
-      <FadeContent onScroll>
-        <section className="landing-section">
-          <SpotlightCard className="safety-panel">
-            <div className="landing-section-head">
-              <h2>Human in the loop</h2>
-              <p>Built-in guardrails keep every change inspectable and reversible.</p>
-            </div>
-            <div className="safety-grid">
-              <div className="safety-point">
-                <h3>Explicit approval gate</h3>
-                <p>
-                  The agent pauses after tests pass and waits for you to slide to
-                  approve or hold to reject with a reason.
-                </p>
-              </div>
-              <div className="safety-point">
-                <h3>Dry-run PRs by default</h3>
-                <p>
-                  Demo runs simulate branch and PR output without pushing code or
-                  opening external pull requests.
-                </p>
-              </div>
-              <div className="safety-point">
-                <h3>Scoped file access</h3>
-                <p>
-                  MCP file tools reject path traversal, symlinks outside the
-                  sandbox, and protected directories like .git or node_modules.
-                </p>
-              </div>
-            </div>
-          </SpotlightCard>
-        </section>
-      </FadeContent>
-
-      {/* g) Final CTA */}
-      <FadeContent onScroll>
-        <section className="landing-section landing-final-cta">
-          <SpotlightCard className="final-cta-card">
-            <h2>Pick a bug and watch it get fixed</h2>
-            <p>
-              Choose one of the 6 mock storefront bugs, inspect the ticket, and
-              stream the agent live.
-            </p>
-            <Link
-              to="/fix"
-              className="primary-btn landing-btn rb-ripple-host"
-              onPointerDown={finalRipple.trigger}
-            >
-              Fix a bug
-              {finalRipple.rippleLayer}
-            </Link>
-          </SpotlightCard>
-        </section>
-      </FadeContent>
-    </div>
+    <Layout height="auto" contentWidth={1120} padding={6}>
+      <VStack gap={10} paddingInline={4}>
+        <Hero />
+        <Workflow />
+        <McpServer />
+        <RecordedRun />
+        <EvalResults />
+        <Footer />
+      </VStack>
+    </Layout>
   );
 }
 

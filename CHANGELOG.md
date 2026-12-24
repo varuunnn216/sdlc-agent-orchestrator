@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- **UI rebuilt on Meta's Astryx design system** (React 19, a dark `sdlc` theme extending Neutral): the landing page now shows the agent graph, each role's tool allowlist, the MCP server's tools and a recorded BUG-1 diff, with a Hairline relay figure in the hero; the run view shows agents, MCP calls (including the coder handoff) and the diff via Astryx `ChatToolCalls` and `CodeDiff`. React Bits components and the animated background are gone, and both run pages share one `useAgentRun` hook.
 - The coder now hands off to the tester after two re-reads of unchanged files following an edit, instead of spending the run's tool-call limit on them. The handoff is logged and sent as a `handoff` event.
 - LLM calls now give 429 waits and other failures (5xx, timeouts, malformed `tool_use_failed` calls) separate retry budgets, and a run that ends on a non-429 error reports `provider_unavailable` instead of "Today's free AI capacity is used up".
 - Security: upgraded the sample app's test tools (Vitest 5, jsdom 29, jest-dom 8), clearing 8 npm advisories, 3 of them critical. They need Node 22.12+, so the Docker image now uses Node 22.
