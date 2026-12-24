@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 from collections.abc import Callable
@@ -55,7 +56,7 @@ class ScriptedLLM:
         self.calls: list[dict[str, Any]] = []
 
     def __call__(self, **kwargs: Any) -> LLMResponse:
-        self.calls.append({**kwargs, "messages": list(kwargs["messages"])})
+        self.calls.append({**kwargs, "messages": copy.deepcopy(kwargs["messages"])})
         resp = self.responses.pop(0)
         if isinstance(resp, BaseException):
             raise resp
@@ -250,6 +251,62 @@ def test_tool_errors_are_reported_to_the_model(make_cfg) -> None:
     assert "not available to this role" in results[1]["error"]
     assert "read-only" in results[2]["error"]
     assert "read-only" in results[3]["error"]
+
+
+def tool_results(call: dict[str, Any]) -> list[Any]:
+    return [m["content"] for m in call["messages"] if m["role"] == "tool"]
+
+
+def test_coder_keeps_every_file_it_read(make_cfg) -> None:
+    """Reads used to be wiped after two newer tool results, which forced repeat reads."""
+    cfg = make_cfg()
+    paths = [f"src/{name}.ts" for name in "abc"]
+    for path in paths:
+        (cfg.workdir / path).write_text(f"// {path}\n", encoding="utf-8")
+    reads = say("")
+    reads.tool_calls = [
+        NormalizedToolCall(id=path, name="read_file", args={"path": path}) for path in paths
+    ]
+    llm = ScriptedLLM(
+        say("Plan"), reads, use("search_code", query="x"), use("search_code", query="y"),
+        *GOOD, say(APPROVE),
+    )  # fmt: skip
+    assert run_agent("BUG-1", config=cfg, llm=llm).status == "awaiting_approval"
+    expected = [f"// {path}\n" for path in paths]
+    assert tool_results(llm.calls[2])[:3] == expected  # visible on the very next turn
+    assert tool_results(llm.calls[5])[:3] == expected  # and still there at the end
+
+
+def test_repeat_and_outdated_reads_are_compacted(make_cfg) -> None:
+    llm = ScriptedLLM(
+        say("Plan"),
+        use("read_file", path=CART),
+        use("read_file", path=f"./{CART}"),  # same file, unchanged
+        write("export const x = 2;\n"),
+        use("read_file", path=CART),  # it wrote this itself
+        say("Done"),
+        say(APPROVE),
+    )
+    run_agent("BUG-1", config=make_cfg(), llm=llm)
+    before_write, end = tool_results(llm.calls[3]), tool_results(llm.calls[5])
+    assert before_write[0] == "export const x = 1;\n"
+    assert "unchanged" in before_write[1]
+    assert "older copy" in end[0]
+    assert "unchanged" in end[3]
+
+
+def test_failed_write_does_not_replace_the_known_file(make_cfg) -> None:
+    llm = ScriptedLLM(
+        say("Plan"),
+        use("read_file", path="package.json"),
+        use("write_file", path="package.json", content="{}"),  # rejected: read-only
+        *GOOD,
+        say(APPROVE),
+    )
+    run_agent("BUG-1", config=make_cfg(), llm=llm)
+    results = tool_results(llm.calls[3])
+    assert "scripts" in results[0]
+    assert "read-only" in results[1]["error"]
 
 
 def test_budgets_stop_the_run(make_cfg) -> None:

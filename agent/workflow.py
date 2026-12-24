@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import time
 from collections.abc import Callable
@@ -177,17 +178,30 @@ def truncate_file_output(text: str, max_lines: int = 300) -> str:
     )
 
 
-def prune_stale_tool_results(messages: list[dict[str, Any]], keep_recent: int = 2) -> None:
-    """Compact read_file results older than the most recent `keep_recent` tool results."""
-    tool_indices = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
-    for idx in tool_indices[:-keep_recent]:
-        msg = messages[idx]
-        content = msg.get("content")
-        if msg.get("name") != "read_file" or not isinstance(content, str):
-            continue
-        if not content.startswith("[stale "):
-            count = len(content.splitlines())
-            msg["content"] = f"[stale read_file result omitted ({count} lines) — re-read if needed]"
+class FileContext:
+    """Keeps one current copy of each file in an agent's message history.
+
+    Only copies replaced by a newer read or write are dropped, so an agent never loses a file
+    it still needs. Re-reading an unchanged file returns a short note, not a second copy.
+    """
+
+    def __init__(self) -> None:
+        self._content: dict[str, str] = {}
+        self._message: dict[str, dict[str, Any]] = {}
+
+    def add(self, message: dict[str, Any], args: dict[str, Any], *, full: str | None = None) -> None:
+        """Track a successful read_file (`full` = untruncated text) or write_file result."""
+        path = posixpath.normpath(str(args["path"]))
+        content = args["content"] if full is None else full
+        if full is not None and self._content.get(path) == full:
+            message["content"] = f"[{path} is unchanged; its content is already shown above]"
+            return
+        old = self._message.pop(path, None)
+        if old is not None:
+            old["content"] = f"[older copy of {path} removed; a newer one is below]"
+        self._content[path] = content
+        if full is not None:  # a write's content lives in the tool call, which is kept
+            self._message[path] = message
 
 
 def parse_review(text: str) -> dict[str, Any]:
@@ -237,9 +251,8 @@ def _tool_loop(
     """Run one agent: call the LLM, execute its MCP tool calls, repeat until it answers."""
     schemas = deps.mcp.schemas(allowed)
     messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
+    files = FileContext()
     for _ in range(max_turns):
-        if deps.cfg.context_compaction:
-            prune_stale_tool_results(messages)
         resp = _ask(deps, meter, messages, system, max_tokens, schemas)
         if not resp.tool_calls:
             return resp
@@ -261,19 +274,25 @@ def _tool_loop(
         for idx, tc in enumerate(resp.tool_calls):
             meter.count_tool()
             started = time.monotonic()
+            failed = False
             try:
                 if tc.name not in allowed:
                     raise MCPToolError(f"Tool '{tc.name}' is not available to this role.")
                 output = deps.mcp.call(tc.name, tc.args)
             except MCPToolError as exc:
+                failed = True
                 output = {"error": str(exc)}  # reported to the model so it can correct itself
-            if deps.cfg.context_compaction and tc.name == "read_file" and isinstance(output, str):
-                output = truncate_file_output(output)
+            full = output if tc.name == "read_file" and not failed else None
+            message = {"role": "tool", "tool_call_id": tc.id, "name": tc.name, "content": output}
+            if deps.cfg.context_compaction and not failed and tc.name in {"read_file", "write_file"}:
+                if full is not None:
+                    message["content"] = truncate_file_output(full)
+                files.add(message, tc.args, full=full)
             deps.logger.record(
                 phase=phase,
                 tool=tc.name,
                 args=tc.args,
-                result=output,
+                result=message["content"],
                 tokens_in=resp.tokens_in if idx == 0 else 0,
                 tokens_out=resp.tokens_out if idx == 0 else 0,
                 thinking_tokens=resp.thinking_tokens if idx == 0 else 0,
@@ -281,9 +300,7 @@ def _tool_loop(
                 provider=resp.provider,
                 model=resp.model,
             )
-            messages.append(
-                {"role": "tool", "tool_call_id": tc.id, "name": tc.name, "content": output}
-            )
+            messages.append(message)
     # Out of turns: ask for a final answer. Schemas stay attached because some
     # providers reject a history that contains tool calls without them.
     messages.append({"role": "user", "content": "Stop using tools and give your final answer now."})

@@ -4,6 +4,7 @@ All notable documentation and repository updates to `sdlc-agent-orchestrator` ar
 
 ## Unreleased
 - **Multi-agent workflow:** replaced the single agent loop with a LangGraph workflow of planner, coder, tester and reviewer, with bounded retries and SQLite checkpoints. Runs can be approved after an API restart, and `--resume` continues a crashed run.
+- Fixed the coder losing files it had just read: context compaction wiped every `read_file` result older than the last two tool calls, forcing repeat reads. It now keeps one current copy of each file and drops only copies replaced by a newer read or write.
 - **Agents now use the MCP server** over stdio instead of importing its functions. Added `list_files`, `search_code` and `get_diff`.
 - MCP server: the working copy comes from `SDLC_WORKDIR`, `DRY_RUN` can no longer be overridden by a caller, and existing tests and test config can be made read-only.
 - Fixed `open_pr` letting git print to stdout, which is the MCP protocol channel.
