@@ -12,10 +12,16 @@ services:
       - key: ALLOW_REAL_PR
         value: "false"
       - key: LLM_PROVIDER_ORDER
-        value: gemini
+        value: groq,gemini
+      - key: MAX_RUN_SECONDS
+        value: "600"
+      - key: TEST_TIMEOUT_S
+        value: "110"
       - key: GEMINI_MODEL
         value: gemini-3.6-flash
       - key: ALLOWED_ORIGINS
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
         sync: false

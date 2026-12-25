@@ -74,7 +74,7 @@ def get_diff() -> str:
 @mcp.tool()
 def run_tests() -> dict[str, Any]:
     """Run the Vitest suite in the working copy."""
-    return tools.run_tests(config=_config())
+    return tools.run_tests(config=_config(), timeout=tools.TEST_TIMEOUT_S)
 
 
 @mcp.tool()

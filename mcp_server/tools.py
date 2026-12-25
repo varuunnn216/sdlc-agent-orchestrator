@@ -232,6 +232,15 @@ def write_file(
     return {"path": path, "bytes_written": len(content.encode("utf-8"))}
 
 
+def _test_timeout() -> int:
+    """TEST_TIMEOUT_S, for hosts where Vitest starts slowly. Below the MCP call timeout."""
+    raw = os.getenv("TEST_TIMEOUT_S", "").strip()
+    return min(int(raw), 110) if raw.isdecimal() and int(raw) > 0 else 60
+
+
+TEST_TIMEOUT_S = _test_timeout()
+
+
 def run_tests(config: MCPConfig | None = None, timeout: int = 60) -> dict[str, Any]:
     """Run Vitest in the working copy and return pass/fail plus combined output."""
     cfg = config or MCPConfig()

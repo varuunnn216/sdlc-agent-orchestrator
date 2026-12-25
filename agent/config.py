@@ -14,6 +14,12 @@ from mcp_server.tools import DEFAULT_WORKDIR, REPO_ROOT
 DEFAULT_CHECKPOINT_DB = REPO_ROOT / ".work" / "checkpoints.sqlite"
 
 
+def _positive_int_env(name: str, default: int) -> int:
+    """Read a positive integer from the environment, or fall back to the default."""
+    raw = os.getenv(name, "").strip()
+    return int(raw) if raw.isdecimal() and int(raw) > 0 else default
+
+
 @dataclass
 class AgentConfig:
     """Configuration and safety budgets for an agent run."""
@@ -24,7 +30,9 @@ class AgentConfig:
     max_tokens_per_run: int | None = None
     max_test_retries: int = 2
     max_review_retries: int = 1
-    max_run_seconds: int = 300
+    max_run_seconds: int = field(
+        default_factory=lambda: _positive_int_env("MAX_RUN_SECONDS", 300)
+    )
     context_compaction: bool = field(
         default_factory=lambda: os.getenv("CONTEXT_COMPACTION", "true").strip().lower()
         not in {"0", "false", "no"}

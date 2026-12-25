@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `MAX_RUN_SECONDS` and `TEST_TIMEOUT_S` set the run and Vitest time limits, so the demo can finish on a slow free host. The defaults are unchanged.
 - UI redesign in the portfolio's family (Unbounded, Onest, Geist Mono, navy and violet), with one colour per role used everywhere that role appears. The hero and the live run show a point cloud that takes the shape of whoever holds the ticket; the landing page draws the workflow with its two return paths and a tool access table. Adds a light mode and removes the Hairline and JetBrains Mono packages.
 - Landing page tightened: smaller section heads, one body size for intros, less space between sections, the MCP section in two columns, and a slow dot-grid background that stays still with reduced motion.
 - **UI rebuilt on Meta's Astryx design system** (React 19, a dark `sdlc` theme extending Neutral): the landing page now shows the agent graph, each role's tool allowlist, the MCP server's tools and a recorded BUG-1 diff, with a Hairline relay figure in the hero; the run view shows agents, MCP calls (including the coder handoff) and the diff via Astryx `ChatToolCalls` and `CodeDiff`. React Bits components and the animated background are gone, and both run pages share one `useAgentRun` hook.

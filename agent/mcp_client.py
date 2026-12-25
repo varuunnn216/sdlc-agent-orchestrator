@@ -50,6 +50,8 @@ class MCPToolClient:
             "DRY_RUN": "true" if dry_run else "false",
             "PYTHONPATH": str(REPO_ROOT),
         }
+        if os.getenv("TEST_TIMEOUT_S"):
+            env["TEST_TIMEOUT_S"] = os.environ["TEST_TIMEOUT_S"]
         if with_github:
             env.update({k: os.environ[k] for k in GITHUB_ENV if os.getenv(k)})
         self._params = StdioServerParameters(
