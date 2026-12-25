@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -102,5 +104,10 @@ class RunLogger:
             "metadata": self.metadata,
             "steps": [asdict(s) for s in self.steps],
         }
-        path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        # Write to a temp file and swap it in, so a crash mid-write can't leave a
+        # truncated log that breaks `--resume` and run reloads after a restart.
+        # The temp name is per thread so concurrent saves never replace each other's file.
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
         return path

@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- Run logs are now written to a temp file and swapped into place, so a crash mid-write can no longer leave a truncated `logs/<run_id>.json` that breaks `--resume`.
 - `POST /api/runs` now normalises `item_id` (e.g. `" bug-1 "` becomes `BUG-1`), so run IDs and working directories no longer contain stray spaces and the reported item ID matches the backlog.
 - `CONTEXT_COMPACTION=off` now disables context compaction like `0`/`false`/`no`, instead of silently leaving it on.
 - A malformed, zero or negative `MAX_TOKENS_PER_RUN` / `<PROVIDER>_MAX_TOKENS_PER_RUN` is now ignored, falling back to the next setting or the model default, instead of crashing the run's budget check or ending it on the first step.
