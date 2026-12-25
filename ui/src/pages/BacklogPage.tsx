@@ -78,7 +78,7 @@ export function BacklogPage({ onRunStarted }: { onRunStarted?: () => void }) {
       {selected && (
         <VStack gap={4}>
           <VStack gap={2} hAlign="start">
-            <Code color="secondary">{selected.id}</Code>
+            <Code className="ticket-id">{selected.id}</Code>
             <Heading level={1} type="display-3">
               {selected.title}
             </Heading>

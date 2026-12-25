@@ -48,7 +48,7 @@ export function TicketList({
           isSelected={item.id === selectedId}
           onClick={() => onSelect(item)}
           align="first-line"
-          startContent={<Code color="secondary">{item.id}</Code>}
+          startContent={<Code className="ticket-id">{item.id}</Code>}
           label={item.title}
           description={
             isCompact ? undefined : (
@@ -58,9 +58,16 @@ export function TicketList({
             )
           }
           endContent={
-            <Text type="supporting" color="secondary">
-              {item.difficulty}
-            </Text>
+            <HStack gap={2} vAlign="center">
+              <span className="difficulty" data-level={item.difficulty} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <Text type="supporting" color="secondary">
+                {item.difficulty}
+              </Text>
+            </HStack>
           }
         />
       ))}
@@ -78,7 +85,7 @@ function TicketDetail({ item }: { item: WorkItem }) {
   return (
     <VStack gap={5}>
       <VStack gap={2} hAlign="start">
-        <Code color="secondary">{item.id}</Code>
+        <Code className="ticket-id">{item.id}</Code>
         <Heading level={2} data-testid="review-ticket-title">
           {item.title}
         </Heading>
@@ -177,7 +184,7 @@ export function FixBugPage({ demoStatus, onRunStarted }: FixBugPageProps) {
 
   return (
     <Layout height="auto" contentWidth={960} padding={6}>
-      <VStack gap={6} paddingBlockStart={4} paddingBlockEnd={10}>
+      <VStack gap={6} paddingInline={4} paddingBlockStart={4} paddingBlockEnd={10}>
         <VStack gap={2}>
           <Heading level={1} type="display-3">
             Fix a bug

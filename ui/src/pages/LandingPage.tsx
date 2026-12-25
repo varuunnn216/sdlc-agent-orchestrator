@@ -1,7 +1,4 @@
-import { Relay } from '@lucasmarkes/hairline/react';
 import { Button } from '@astryxdesign/core/Button';
-import { Code } from '@astryxdesign/core/Code';
-import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { CodeDiff } from '@astryxdesign/core/CodeDiff';
 import { Divider } from '@astryxdesign/core/Divider';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -9,49 +6,58 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Layout } from '@astryxdesign/core/Layout';
 import { Link } from '@astryxdesign/core/Link';
-import { Table } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
+import { HeroRelay } from '../agents/HeroRelay';
+import { ROLES, type RoleId } from '../agents/roles';
 import { REPO_URL } from '../components/SiteNav';
 
-type Role = {
-  agent: string;
-  calls: string[];
-  limit: string;
+type Access = 'model' | 'code';
+
+/**
+ * The nine tools in mcp_server/server.py and who reaches each one, as enforced in
+ * agent/workflow.py: 'model' if the agent chooses to call it, 'code' if the workflow does.
+ */
+const TOOLS: { name: string; access: Partial<Record<RoleId, Access>> }[] = [
+  { name: 'read_file', access: { planner: 'model', coder: 'model' } },
+  { name: 'search_code', access: { planner: 'model', coder: 'model' } },
+  { name: 'write_file', access: { coder: 'model' } },
+  { name: 'get_work_item', access: { planner: 'code' } },
+  { name: 'list_files', access: { planner: 'code', coder: 'code' } },
+  { name: 'run_tests', access: { tester: 'code' } },
+  { name: 'get_diff', access: { tester: 'code' } },
+  { name: 'open_pr', access: { you: 'code' } },
+];
+
+const ACCESS_LABEL: Record<Access, string> = {
+  model: 'the agent can call it',
+  code: 'the workflow calls it',
 };
 
-/** Each role's tool allowlist, as enforced in agent/workflow.py. */
-const ROLES: Role[] = [
-  { agent: 'Planner', calls: ['read_file', 'search_code'], limit: 'Read only' },
-  {
-    agent: 'Coder',
-    calls: ['read_file', 'search_code', 'write_file'],
-    limit: 'Cannot edit existing tests',
-  },
-  { agent: 'Tester', calls: ['run_tests'], limit: 'Plain code, no model' },
-  { agent: 'Reviewer', calls: [], limit: 'Sees only the ticket and diff' },
-  { agent: 'You', calls: [], limit: 'Approves before any commit' },
-];
-
-/** The tools the project's own MCP server exposes (mcp_server/server.py). */
-const TOOLS = [
-  'list_work_items',
-  'get_work_item',
-  'list_files',
-  'read_file',
-  'search_code',
-  'write_file',
-  'run_tests',
-  'get_diff',
-  'open_pr',
-];
-
 /** The three rules the server enforces whatever the caller asks. */
-const RULES: { tool: string; rule: string }[] = [
-  { tool: 'write_file', rule: 'Existing tests and test config stay read-only' },
-  { tool: 'run_tests', rule: 'Runs Vitest with no secrets in its environment' },
-  { tool: 'open_pr', rule: 'Dry run, unless the server itself allows real PRs' },
+const RULES: { tool: string; rule: string; role: RoleId }[] = [
+  { tool: 'write_file', rule: 'Existing tests and test config stay read-only', role: 'coder' },
+  { tool: 'run_tests', rule: 'Runs Vitest with no secrets in its environment', role: 'tester' },
+  { tool: 'open_pr', rule: 'Dry run, unless the server itself allows real PRs', role: 'you' },
 ];
+
+/** What happened in recorded run bug-1-98645c47, in order. */
+const RECORDED: { role: RoleId; what: string }[] = [
+  { role: 'planner', what: 'Wrote the plan' },
+  { role: 'coder', what: 'First edit left a stray brace' },
+  { role: 'tester', what: 'Tests failed, back to the coder' },
+  { role: 'coder', what: 'Second edit' },
+  { role: 'tester', what: 'Tests passed' },
+  { role: 'reviewer', what: 'Approved the diff' },
+];
+
+/** The graph's two return paths and their limits (max_test_retries, max_review_retries). */
+const RETURNS: Partial<Record<RoleId, string>> = {
+  tester: 'Tests fail: back to the coder, up to twice',
+  reviewer: 'Changes requested: back to the coder, once',
+};
+
+const labelOf = (id: RoleId) => ROLES.find((r) => r.id === id)?.label ?? id;
 
 /** The diff from recorded run bug-1-98645c47, unedited. */
 const BUG_1_PATCH = `diff --git a/src/utils/cart.ts b/src/utils/cart.ts
@@ -69,19 +75,24 @@ index 427641f..7d35830 100644
  }
 `;
 
-function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return true;
-  }
+function SectionHead({ title, intro, id }: { title: string; intro: string; id?: string }) {
+  return (
+    <VStack gap={4} maxWidth={680} className="section-head">
+      <Heading level={2} type="display-3" id={id}>
+        {title}
+      </Heading>
+      <Text type="large" weight="normal" color="secondary" textWrap="pretty">
+        {intro}
+      </Text>
+    </VStack>
+  );
 }
 
 function Hero() {
   return (
-    <VStack as="section" aria-label="Introduction" paddingBlockStart={6} vAlign="center">
-      <Grid columns={{ minWidth: 360, max: 2 }} gap={10} align="center">
-        <VStack gap={5} hAlign="start">
+    <VStack as="section" aria-label="Introduction" paddingBlock={6} vAlign="center">
+      <Grid columns={{ minWidth: 340, max: 2 }} gap={10} align="center">
+        <VStack gap={6} hAlign="start">
           <Heading level={1} type="display-1" textWrap="balance">
             Agents fix tickets.
             <br />
@@ -101,70 +112,36 @@ function Hero() {
             />
           </HStack>
         </VStack>
-        <VStack className="hero-figure">
-          <Relay
-            play={!prefersReducedMotion()}
-            intensity={0.5}
-            theme="dark"
-            aria-label="An orchestrator hub with four branches; the path to the branch under the pointer lights up hop by hop"
-          />
-        </VStack>
+        <HeroRelay />
       </Grid>
     </VStack>
   );
 }
 
 function Workflow() {
-  // On a phone the tool names need the width; the limits column returns on wider screens.
-  const isNarrow = useMediaQuery('(max-width: 640px)');
   return (
-    <VStack as="section" gap={5} id="how-it-works" paddingBlock={3}>
+    <VStack as="section" gap={6} id="how-it-works">
       <Divider />
-      <VStack gap={2} maxWidth={640}>
-        <Heading level={2} type="display-3">
-          Four agents, one graph
-        </Heading>
-        <Text type="large" weight="normal" color="secondary" textWrap="pretty">
-          Each role gets only the tools it needs.
-        </Text>
-      </VStack>
-      <VStack className="roles-table">
-        <Table<Role>
-          data={ROLES}
-          idKey="agent"
-          verticalAlign="top"
-          columns={[
-            {
-              key: 'agent',
-              header: 'Role',
-              width: { type: 'pixel', value: 140 },
-              renderCell: (r) => <Text weight="medium">{r.agent}</Text>,
-            },
-            {
-              key: 'calls',
-              header: 'Can call',
-              renderCell: (r) =>
-                r.calls.length === 0 ? (
-                  <Text color="secondary">No tools</Text>
-                ) : (
-                  <HStack gap={2} wrap="wrap">
-                    {r.calls.map((c) => (
-                      <Code key={c}>{c}</Code>
-                    ))}
-                  </HStack>
-                ),
-            },
-            ...(isNarrow
-              ? []
-              : [
-                  {
-                    key: 'limit',
-                    header: 'Held to',
-                    renderCell: (r: Role) => <Text color="secondary">{r.limit}</Text>,
-                  },
-                ]),
-          ]}
-        />
+      <SectionHead
+        title="Four agents, one graph"
+        intro="A ticket moves left to right. Failed work goes back to the coder, a limited number of times."
+      />
+      <VStack>
+        <div className="loop loop-tests" aria-hidden="true" data-agent="tester">
+          <span>{RETURNS.tester}</span>
+        </div>
+        <ol className="ribbon">
+          {ROLES.map((r) => (
+            <li key={r.id} data-agent={r.id}>
+              <strong>{r.label}</strong>
+              <span>{r.limit}</span>
+              {RETURNS[r.id] && <span className="ribbon-return">{RETURNS[r.id]}</span>}
+            </li>
+          ))}
+        </ol>
+        <div className="loop loop-review" aria-hidden="true" data-agent="reviewer">
+          <span>{RETURNS.reviewer}</span>
+        </div>
       </VStack>
     </VStack>
   );
@@ -172,31 +149,83 @@ function Workflow() {
 
 function McpServer() {
   return (
-    <VStack as="section" gap={5} paddingBlock={3} aria-labelledby="mcp-heading">
+    <VStack as="section" gap={6} aria-labelledby="mcp-heading">
       <Divider />
-      <Grid columns={{ minWidth: 320, max: 2 }} gap={10}>
-        <VStack gap={4}>
-          <VStack gap={2}>
-            <Heading level={2} type="display-3" id="mcp-heading">
-              Its own MCP server
-            </Heading>
-            <Text type="large" weight="normal" color="secondary" textWrap="pretty">
-              Every read, write and test run goes through it, inside a throwaway copy of the app.
-            </Text>
-          </VStack>
-          <HStack gap={2} wrap="wrap">
-            {TOOLS.map((name) => (
-              <Code key={name}>{name}</Code>
+      <Grid columns={{ minWidth: 340, max: 2 }} gap={10}>
+        <VStack gap={8}>
+          <SectionHead
+            id="mcp-heading"
+            title="Its own MCP server"
+            intro="Agents reach the code only through it, inside a throwaway copy of the app. Each role gets only the tools it needs."
+          />
+          <ul className="rules">
+            {RULES.map(({ tool, rule, role }) => (
+              <li key={tool} data-agent={role}>
+                <code>{tool}</code>
+                <Text textWrap="pretty">{rule}</Text>
+              </li>
             ))}
-          </HStack>
+          </ul>
         </VStack>
         <VStack gap={4}>
-          {RULES.map(({ tool, rule }) => (
-            <VStack key={tool} gap={1} hAlign="start">
-              <Code>{tool}</Code>
-              <Text textWrap="pretty">{rule}</Text>
-            </VStack>
-          ))}
+          <table className="access">
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                {ROLES.map((r) => (
+                  <th key={r.id} scope="col" data-agent={r.id}>
+                    {r.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {TOOLS.map(({ name, access }) => (
+                <tr key={name}>
+                  <th scope="row">
+                    <code>{name}</code>
+                  </th>
+                  {ROLES.map((r) => {
+                    const how = access[r.id];
+                    return (
+                      <td key={r.id} data-agent={r.id}>
+                        {how && (
+                          <span
+                            className="access-mark"
+                            data-access={how}
+                            role="img"
+                            aria-label={ACCESS_LABEL[how]}
+                          />
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              <tr>
+                <th scope="row">
+                  <code>list_work_items</code>
+                </th>
+                <td colSpan={ROLES.length} className="access-none">
+                  Not used in a run, open to other MCP clients
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <HStack gap={5} wrap="wrap" className="access-key" aria-hidden="true">
+            <HStack gap={2} vAlign="center">
+              <span className="access-mark" data-access="model" />
+              <Text type="supporting" color="secondary">
+                The agent can call it
+              </Text>
+            </HStack>
+            <HStack gap={2} vAlign="center">
+              <span className="access-mark" data-access="code" />
+              <Text type="supporting" color="secondary">
+                The workflow calls it
+              </Text>
+            </HStack>
+          </HStack>
         </VStack>
       </Grid>
     </VStack>
@@ -205,18 +234,23 @@ function McpServer() {
 
 function RecordedRun() {
   return (
-    <VStack as="section" gap={5} paddingBlock={3}>
+    <VStack as="section" gap={6}>
       <Divider />
-      <VStack gap={2} maxWidth={640}>
-        <Heading level={2} type="display-3">
-          One recorded run
-        </Heading>
-        <Text type="large" weight="normal" color="secondary" textWrap="pretty">
-          BUG-1, cart subtotal ignored quantity. The first attempt failed its tests on a stray
-          brace; the second passed and the reviewer approved.
-        </Text>
-      </VStack>
-      <CodeDiff source={{ patch: BUG_1_PATCH }} changeIndicator="bars" collapsible={false} />
+      <SectionHead
+        title="One recorded run"
+        intro="BUG-1: the cart subtotal ignored quantity. The first attempt failed its tests, the second passed."
+      />
+      <div className="recorded">
+        <ol className="timeline">
+          {RECORDED.map(({ role, what }, i) => (
+            <li key={i} data-agent={role}>
+              <strong>{labelOf(role)}</strong>
+              <Text color="secondary">{what}</Text>
+            </li>
+          ))}
+        </ol>
+        <CodeDiff source={{ patch: BUG_1_PATCH }} changeIndicator="bars" collapsible={false} />
+      </div>
     </VStack>
   );
 }
@@ -231,16 +265,12 @@ function EvalResults() {
     { label: 'Cases', value: stats.totalCases },
   ];
   return (
-    <VStack as="section" gap={5} paddingBlock={3} data-testid="eval-stats-section">
+    <VStack as="section" gap={6} data-testid="eval-stats-section">
       <Divider />
-      <VStack gap={2}>
-        <Heading level={2} type="display-3">
-          Measured, not claimed
-        </Heading>
-        <Text type="large" weight="normal" color="secondary">
-          From evals/results/latest.md, read when the site is built.
-        </Text>
-      </VStack>
+      <SectionHead
+        title="Eval results"
+        intro="From evals/results/latest.md, read when the site is built."
+      />
       <HStack gap={10} wrap="wrap">
         {figures.map((f) => (
           <VStack key={f.label} gap={1}>
@@ -259,21 +289,24 @@ function EvalResults() {
 
 function Footer() {
   return (
-    <VStack as="footer" gap={6} paddingBlockStart={3} paddingBlockEnd={8}>
-      <Divider />
+    <VStack as="footer" gap={8} paddingBlockEnd={8}>
+      <div className="closing">
+        <Heading level={2} type="display-3" textWrap="balance">
+          Pick a bug and watch it get fixed
+        </Heading>
+        <Button label="Watch a live run" variant="primary" size="lg" href="/fix" />
+      </div>
       <HStack hAlign="between" vAlign="center" wrap="wrap" gap={4}>
-        <VStack gap={1}>
-          <Text weight="medium">Pick a bug and watch it get fixed</Text>
-          <Text type="supporting" color="secondary">
-            Built by Varun Singh with React, Astryx, FastAPI, LangGraph and Vitest
-          </Text>
-        </VStack>
-        <HStack gap={4} vAlign="center">
-          <Link href={REPO_URL} isExternalLink>
-            Source on GitHub
-          </Link>
-          <Button label="Watch a live run" variant="primary" size="lg" href="/fix" />
-        </HStack>
+        <Text type="supporting" color="secondary">
+          Built by{' '}
+          <Link href="https://varun-singh-portfolio.vercel.app/" type="supporting">
+            Varun Singh
+          </Link>{' '}
+          with React, Astryx, FastAPI, LangGraph and Vitest
+        </Text>
+        <Link href={REPO_URL} isExternalLink type="supporting">
+          Source on GitHub
+        </Link>
       </HStack>
     </VStack>
   );
@@ -282,7 +315,7 @@ function Footer() {
 export function LandingPage() {
   return (
     <Layout height="auto" contentWidth={1120} padding={6}>
-      <VStack gap={8} paddingInline={4}>
+      <VStack gap={10} paddingInline={4}>
         <Hero />
         <Workflow />
         <McpServer />

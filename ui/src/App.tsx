@@ -7,17 +7,37 @@ import { Theme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
 import { apiUrl } from './api';
 import { themes, defaultThemeSlug } from './astryx-themes';
+import { Backdrop } from './components/Backdrop';
 import { RouterLink } from './components/RouterLink';
-import { SiteNav } from './components/SiteNav';
+import { SiteNav, type ColourMode } from './components/SiteNav';
 import type { DemoStatus, LlmStatus } from './types';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const FixBugPage = lazy(() => import('./pages/FixBugPage'));
 const BacklogPage = lazy(() => import('./pages/BacklogPage'));
 
+/** The visitor's saved choice, or dark. */
+function savedMode(): ColourMode {
+  try {
+    return localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
 export function App() {
+  const [mode, setMode] = useState<ColourMode>(savedMode);
   const [demoStatus, setDemoStatus] = useState<DemoStatus | null>(null);
   const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
+
+  const chooseMode = (next: ColourMode) => {
+    setMode(next);
+    try {
+      localStorage.setItem('theme', next);
+    } catch {
+      // Private browsing can refuse storage; the choice still applies to this visit.
+    }
+  };
 
   const refreshDemoStatus = useCallback(() => {
     fetch(apiUrl('/api/demo-status'))
@@ -39,13 +59,20 @@ export function App() {
   }, [refreshDemoStatus]);
 
   return (
-    <Theme theme={themes[defaultThemeSlug]} mode="dark">
+    <Theme theme={themes[defaultThemeSlug]} mode={mode}>
       <LinkProvider component={RouterLink}>
-        <span className="site-backdrop" aria-hidden="true" />
+        <Backdrop />
         <AppShell
           height="auto"
           variant="surface"
-          topNav={<SiteNav demoStatus={demoStatus} llmStatus={llmStatus} />}
+          topNav={
+            <SiteNav
+              demoStatus={demoStatus}
+              llmStatus={llmStatus}
+              mode={mode}
+              onModeChange={chooseMode}
+            />
+          }
         >
           <Suspense
             fallback={

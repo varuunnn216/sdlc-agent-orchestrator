@@ -3,6 +3,6 @@ export default {
   type: 'theme',
   name: 'sdlc',
   displayName: 'SDLC',
-  description: 'Neutral graphite, dark by default, with JetBrains Mono for tool calls and code.',
+  description: 'Navy surfaces, a violet accent and one colour per agent role, with Unbounded, Onest and Geist Mono.',
   maintained: false,
 };

@@ -7,6 +7,8 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
+import { AgentFigure } from '../agents/AgentFigure';
+import { ROLES, type RoleId } from '../agents/roles';
 import { AgentTrack } from './AgentTrack';
 import { DiffReview } from './DiffReview';
 import { RunLog } from './RunLog';
@@ -32,6 +34,13 @@ function Figure({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** Who has the ticket: the last agent entered, or the person once the agents have finished. */
+function holderOf(run: AgentRun): RoleId {
+  if (['awaiting_approval', 'approved', 'rejected'].includes(run.status)) return 'you';
+  const last = [...run.visits].reverse().find((v) => ROLES.some((r) => r.id === v));
+  return (last as RoleId | undefined) ?? 'planner';
+}
+
 interface RunPanelProps {
   run: AgentRun;
   isDryRun: boolean;
@@ -51,6 +60,7 @@ export function RunPanel({
   afterDecision,
 }: RunPanelProps) {
   const isRunning = run.status === 'running';
+  const holder = ROLES.find((r) => r.id === holderOf(run)) ?? ROLES[0];
   const isFinished = !isRunning && run.status !== 'idle';
   const toolCalls = countToolCalls(run.steps);
   const tests =
@@ -64,24 +74,33 @@ export function RunPanel({
 
   return (
     <VStack gap={6}>
-      <VStack gap={4}>
-        <HStack hAlign="between" vAlign="center" wrap="wrap" gap={4}>
-          <AgentTrack visits={run.visits} running={isRunning} />
-          {isRunning && <Button label="Cancel run" variant="ghost" onClick={onCancel} />}
-        </HStack>
-        <HStack gap={8} wrap="wrap">
-          <Figure label="Tool calls" value={toolCalls} />
-          <Figure label="Time" value={`${run.elapsedSec} s`} />
-          <Figure label="Tests" value={tests} />
-          {isFinished && <Figure label="Files changed" value={countFiles(run.diff)} />}
-        </HStack>
-        {run.providerNote && (
-          <Text type="supporting" color="secondary">
-            {run.providerNote}
-          </Text>
-        )}
-        <RunError message={run.error} detail={run.errorDetail} />
-      </VStack>
+      <div className="run-stage" data-agent={holder.id}>
+        <AgentFigure role={holder.id} />
+        <VStack gap={5}>
+          <VStack gap={1}>
+            <Heading level={2} type="display-3" className="run-holder">
+              {holder.label}
+            </Heading>
+            <Text color="secondary">{holder.job}</Text>
+          </VStack>
+          <HStack hAlign="between" vAlign="center" wrap="wrap" gap={4}>
+            <AgentTrack visits={run.visits} running={isRunning} />
+            {isRunning && <Button label="Cancel run" variant="ghost" onClick={onCancel} />}
+          </HStack>
+          <HStack gap={8} wrap="wrap">
+            <Figure label="Tool calls" value={toolCalls} />
+            <Figure label="Time" value={`${run.elapsedSec} s`} />
+            <Figure label="Tests" value={tests} />
+            {isFinished && <Figure label="Files changed" value={countFiles(run.diff)} />}
+          </HStack>
+          {run.providerNote && (
+            <Text type="supporting" color="secondary">
+              {run.providerNote}
+            </Text>
+          )}
+        </VStack>
+      </div>
+      <RunError message={run.error} detail={run.errorDetail} />
 
       {run.plan && <PlanNote plan={run.plan} />}
 
