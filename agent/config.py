@@ -35,7 +35,7 @@ class AgentConfig:
     )
     context_compaction: bool = field(
         default_factory=lambda: os.getenv("CONTEXT_COMPACTION", "true").strip().lower()
-        not in {"0", "false", "no"}
+        not in {"0", "false", "no", "off"}
     )
     workdir: Path = DEFAULT_WORKDIR
     log_dir: Path = DEFAULT_LOG_DIR

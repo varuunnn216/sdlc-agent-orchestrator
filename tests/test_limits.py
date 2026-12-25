@@ -39,3 +39,12 @@ def test_token_budget_prefers_valid_provider_then_global_env(monkeypatch):
     assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 20_000
     monkeypatch.setenv("GROQ_MAX_TOKENS_PER_RUN", "oops")
     assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 80_000
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("", True), ("true", True), ("on", True), ("0", False), ("No", False), (" off ", False)],
+)
+def test_context_compaction_switch(monkeypatch, raw, expected):
+    monkeypatch.setenv("CONTEXT_COMPACTION", raw)
+    assert AgentConfig().context_compaction is expected
