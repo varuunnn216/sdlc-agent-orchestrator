@@ -14,7 +14,7 @@ from mcp_server.tools import DEFAULT_WORKDIR, REPO_ROOT
 DEFAULT_CHECKPOINT_DB = REPO_ROOT / ".work" / "checkpoints.sqlite"
 
 
-def _positive_int_env(name: str, default: int) -> int:
+def _positive_int_env(name: str, default: int | None) -> int | None:
     """Read a positive integer from the environment, or fall back to the default."""
     raw = os.getenv(name, "").strip()
     return int(raw) if raw.isdecimal() and int(raw) > 0 else default
@@ -95,11 +95,13 @@ def resolve_token_budget(cfg: AgentConfig, provider: str = "", model: str = "") 
     """Resolve max_tokens_per_run from explicit config, env, or model defaults."""
     if cfg.max_tokens_per_run is not None:
         return cfg.max_tokens_per_run
+    # Blank, zero, negative or non-numeric values are ignored rather than crashing the
+    # budget check (or ending every run on its first step with a budget of 0).
     if provider:
-        per_provider = os.getenv(f"{provider.upper()}_MAX_TOKENS_PER_RUN", "").strip()
-        if per_provider:
-            return int(per_provider)
-    global_env = os.getenv("MAX_TOKENS_PER_RUN", "").strip()
-    if global_env:
-        return int(global_env)
+        per_provider = _positive_int_env(f"{provider.upper()}_MAX_TOKENS_PER_RUN", None)
+        if per_provider is not None:
+            return per_provider
+    global_budget = _positive_int_env("MAX_TOKENS_PER_RUN", None)
+    if global_budget is not None:
+        return global_budget
     return 150_000 if is_thinking_model(model) else 50_000

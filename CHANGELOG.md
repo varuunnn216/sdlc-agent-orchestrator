@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- A malformed, zero or negative `MAX_TOKENS_PER_RUN` / `<PROVIDER>_MAX_TOKENS_PER_RUN` is now ignored, falling back to the next setting or the model default, instead of crashing the run's budget check or ending it on the first step.
 - `MAX_RUN_SECONDS` and `TEST_TIMEOUT_S` set the run and Vitest time limits, so the demo can finish on a slow free host. The defaults are unchanged.
 - UI redesign in the portfolio's family (Unbounded, Onest, Geist Mono, navy and violet), with one colour per role used everywhere that role appears. The hero and the live run show a point cloud that takes the shape of whoever holds the ticket; the landing page draws the workflow with its two return paths and a tool access table. Adds a light mode and removes the Hairline and JetBrains Mono packages.
 - Landing page tightened: smaller section heads, one body size for intros, less space between sections, the MCP section in two columns, and a slow dot-grid background that stays still with reduced motion.

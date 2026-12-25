@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent.config import AgentConfig
+from agent.config import AgentConfig, resolve_token_budget
 from agent.mcp_client import MCPToolClient
 from mcp_server.tools import _test_timeout
 
@@ -24,3 +24,18 @@ def test_test_timeout_from_env(monkeypatch, raw, expected):
 def test_test_timeout_reaches_the_mcp_server(monkeypatch, tmp_path):
     monkeypatch.setenv("TEST_TIMEOUT_S", "110")
     assert MCPToolClient(tmp_path)._params.env["TEST_TIMEOUT_S"] == "110"
+
+
+@pytest.mark.parametrize("raw", ["", "0", "-100", "lots", "1e5"])
+def test_bad_token_budget_env_falls_back_to_default(monkeypatch, raw):
+    monkeypatch.setenv("MAX_TOKENS_PER_RUN", raw)
+    monkeypatch.setenv("GROQ_MAX_TOKENS_PER_RUN", raw)
+    assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 50_000
+
+
+def test_token_budget_prefers_valid_provider_then_global_env(monkeypatch):
+    monkeypatch.setenv("MAX_TOKENS_PER_RUN", "80000")
+    monkeypatch.setenv("GROQ_MAX_TOKENS_PER_RUN", "20000")
+    assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 20_000
+    monkeypatch.setenv("GROQ_MAX_TOKENS_PER_RUN", "oops")
+    assert resolve_token_budget(AgentConfig(), "groq", "llama-3.1-8b-instant") == 80_000
