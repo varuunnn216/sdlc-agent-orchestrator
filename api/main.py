@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -100,6 +100,13 @@ async def security_and_size_middleware(request: Request, call_next):
 class StartRunRequest(BaseModel):
     item_id: str
     dry_run: bool = True
+
+    @field_validator("item_id")
+    @classmethod
+    def _canonical_item_id(cls, value: str) -> str:
+        # apply_case and get_work_item already accept " bug-1 "; normalise here too so the
+        # run ID, working directory and reported item_id use the canonical "BUG-1" form.
+        return value.strip().upper()
 
 
 class RejectRunRequest(BaseModel):

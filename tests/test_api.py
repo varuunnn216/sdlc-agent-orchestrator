@@ -248,3 +248,43 @@ def test_trust_proxy_on_uses_forwarded_ip(monkeypatch) -> None:
 
     monkeypatch.setenv("TRUST_PROXY", "off")
     assert _client_ip(request) == "10.0.0.1"
+
+
+def test_start_run_normalises_item_id(tmp_path: Path, monkeypatch) -> None:
+    from api.main import DEMO_GLOBAL_COUNTS, DEMO_IP_COUNTS
+
+    RUNS.clear()
+    DEMO_IP_COUNTS.clear()
+    DEMO_GLOBAL_COUNTS.clear()
+    monkeypatch.delenv("ALLOW_REAL_PR", raising=False)
+    applied: list[str] = []
+    started: list[str] = []
+
+    def fake_apply(case_id: str, workdir: Path) -> dict:
+        applied.append(case_id)
+        workdir.mkdir(parents=True, exist_ok=True)
+        return {"id": case_id}
+
+    def fake_run_agent(item_id: str, config, on_event=None) -> RunState:
+        started.append(item_id)
+        return RunState(run_id=config.run_id, item_id=item_id, status="awaiting_approval")
+
+    with (
+        patch("api.main.RUNS_WORK_ROOT", tmp_path),
+        patch("api.main.apply_case", side_effect=fake_apply),
+        patch("api.main.run_agent", side_effect=fake_run_agent),
+    ):
+        res = client.post("/api/runs", json={"item_id": "  bug-1 ", "dry_run": True})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["item_id"] == "BUG-1"
+        assert body["run_id"].startswith("bug-1-")
+        assert " " not in body["run_id"]
+        for _ in range(20):
+            if started:
+                break
+            time.sleep(0.05)
+
+    assert applied == ["BUG-1"]
+    assert started == ["BUG-1"]
+    assert RUNS[body["run_id"]].item_id == "BUG-1"
