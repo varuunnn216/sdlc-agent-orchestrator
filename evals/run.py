@@ -23,7 +23,7 @@ from apply_case import apply_case
 
 from agent.llm import get_provider_model, get_provider_order, is_provider_configured
 from agent.orchestrator import AgentConfig, run_agent
-from mcp_server.tools import MCPConfig, run_tests
+from mcp_server.tools import TEST_TIMEOUT_S, MCPConfig, run_tests
 
 CASES_FILE = REPO_ROOT / "evals" / "cases.jsonl"
 RESULTS_FILE = REPO_ROOT / "evals" / "results" / "latest.md"
@@ -143,7 +143,9 @@ def evaluate_case(
         cfg = AgentConfig(workdir=workdir, dry_run=True)
         state = run_agent(case_id, config=cfg)
 
-        verify = run_tests(config=MCPConfig(workdir=workdir))
+        # Same limit the agents' run_tests tool uses, so TEST_TIMEOUT_S on a slow
+        # host doesn't pass during the run and then time out on this final check.
+        verify = run_tests(config=MCPConfig(workdir=workdir), timeout=TEST_TIMEOUT_S)
         passed = state.status == "awaiting_approval" and bool(verify.get("passed"))
 
         infra_failure = bool(

@@ -101,3 +101,17 @@ def test_cli_rejects_non_positive_counts(capsys) -> None:
 
     args = parser.parse_args(["--limit", "3", "--passes", "2", "--budget", "1"])
     assert (args.limit, args.passes, args.budget) == (3, 2, 1)
+
+
+def test_evaluate_case_verifies_with_configured_test_timeout(tmp_path: Path) -> None:
+    case = {"id": "BUG-1", "type": "bug", "difficulty": "easy"}
+    fake_state = RunState(run_id="bug-1-abc", item_id="BUG-1", status="awaiting_approval")
+
+    with (
+        patch("evals.run.run_agent", return_value=fake_state),
+        patch("evals.run.TEST_TIMEOUT_S", 95),
+        patch("evals.run.run_tests", return_value={"passed": True, "output": "ok"}) as verify,
+    ):
+        evaluate_case(case, work_root=tmp_path)
+
+    assert verify.call_args.kwargs["timeout"] == 95

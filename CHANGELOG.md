@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- The eval runner's final Vitest check now uses `TEST_TIMEOUT_S` like the agents' `run_tests` tool, instead of a fixed 60s that could fail a case on a slow host after the agent's own tests passed.
 - Run logs are now written to a temp file and swapped into place, so a crash mid-write can no longer leave a truncated `logs/<run_id>.json` that breaks `--resume`.
 - `POST /api/runs` now normalises `item_id` (e.g. `" bug-1 "` becomes `BUG-1`), so run IDs and working directories no longer contain stray spaces and the reported item ID matches the backlog.
 - `CONTEXT_COMPACTION=off` now disables context compaction like `0`/`false`/`no`, instead of silently leaving it on.
