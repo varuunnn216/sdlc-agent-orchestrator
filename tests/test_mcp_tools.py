@@ -269,3 +269,19 @@ def test_open_pr_rejects_option_like_branch_before_running_git(scoped_config: MC
 def test_open_pr_dry_run_reports_stripped_branch(scoped_config: MCPConfig) -> None:
     result = open_pr(" fix/bug-1 ", "Fix BUG-1", "", dry_run=True, config=scoped_config)
     assert result["branch"] == "fix/bug-1"
+
+
+def test_open_pr_strips_title_and_rejects_blank_or_multiline(scoped_config: MCPConfig) -> None:
+    dry = open_pr(
+        branch="fix/bug-1",
+        title="  Fix BUG-1 \n",
+        body="",
+        dry_run=True,
+        config=scoped_config,
+    )
+    assert dry["title"] == "Fix BUG-1"
+
+    with pytest.raises(ValueError, match="PR title must be non-empty"):
+        open_pr("fix/bug-1", "   ", "", dry_run=True, config=scoped_config)
+    with pytest.raises(ValueError, match="single line"):
+        open_pr("fix/bug-1", "Fix BUG-1\nand more", "", dry_run=True, config=scoped_config)

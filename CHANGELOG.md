@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `open_pr` now strips the PR title, reports a blank title as `PR title must be non-empty.` (instead of blaming the branch too), and rejects multi-line titles that git would split into a subject and body.
 - `evals/results/progress.json` is now written to a temp file and swapped into place, so interrupting an eval mid-save can no longer leave a truncated file that breaks `--resume`/`--budget`.
 - The eval runner's final Vitest check now uses `TEST_TIMEOUT_S` like the agents' `run_tests` tool, instead of a fixed 60s that could fail a case on a slow host after the agent's own tests passed.
 - Run logs are now written to a temp file and swapped into place, so a crash mid-write can no longer leave a truncated `logs/<run_id>.json` that breaks `--resume`.

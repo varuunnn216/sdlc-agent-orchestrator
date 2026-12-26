@@ -304,8 +304,11 @@ def open_pr(
     cfg = config or MCPConfig()
     is_dry_run = cfg.dry_run if dry_run is None else dry_run
 
-    if not title.strip():
-        raise ValueError("Branch and title must be non-empty.")
+    title = (title or "").strip()
+    if not title:
+        raise ValueError("PR title must be non-empty.")
+    if "\n" in title or "\r" in title:
+        raise ValueError("PR title must be a single line; put details in the body.")
     branch = validate_branch_name(branch)
 
     if is_dry_run:
