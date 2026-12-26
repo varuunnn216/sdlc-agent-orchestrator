@@ -114,11 +114,15 @@ def load_cases(cases_path: Path = CASES_FILE) -> list[dict]:
 
 
 def _save_progress(outcomes: list[CaseOutcome], progress_path: Path = PROGRESS_FILE) -> None:
+    """Write progress to a temp file and swap it in, so an interrupted save
+    (Ctrl-C, a killed job) can't leave a truncated file that breaks --resume."""
     progress_path.parent.mkdir(parents=True, exist_ok=True)
-    progress_path.write_text(
-        json.dumps([asdict(o) for o in outcomes], indent=2),
-        encoding="utf-8",
-    )
+    tmp = progress_path.with_name(f"{progress_path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps([asdict(o) for o in outcomes], indent=2), encoding="utf-8")
+        os.replace(tmp, progress_path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _load_progress(progress_path: Path = PROGRESS_FILE) -> list[CaseOutcome]:

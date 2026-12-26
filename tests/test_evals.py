@@ -5,8 +5,17 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from agent.orchestrator import RunState
-from evals.run import CaseOutcome, evaluate_case, load_cases, render_report
+from evals.run import (
+    CaseOutcome,
+    _load_progress,
+    _save_progress,
+    evaluate_case,
+    load_cases,
+    render_report,
+)
 
 
 def test_cases_jsonl_has_15_cases_with_bug6_held_out() -> None:
@@ -115,3 +124,38 @@ def test_evaluate_case_verifies_with_configured_test_timeout(tmp_path: Path) -> 
         evaluate_case(case, work_root=tmp_path)
 
     assert verify.call_args.kwargs["timeout"] == 95
+
+
+def _outcome(case_id: str) -> CaseOutcome:
+    return CaseOutcome(
+        case_id=case_id,
+        item_type="bug",
+        difficulty="easy",
+        passed=True,
+        status="awaiting_approval",
+        tool_calls=3,
+        total_tokens=900,
+        duration_s=1.0,
+    )
+
+
+def test_progress_round_trips_and_leaves_no_temp_files(tmp_path: Path) -> None:
+    progress = tmp_path / "results" / "progress.json"
+    _save_progress([_outcome("BUG-1"), _outcome("STORY-2")], progress)
+
+    assert [o.case_id for o in _load_progress(progress)] == ["BUG-1", "STORY-2"]
+    assert [p.name for p in progress.parent.iterdir()] == ["progress.json"]
+
+
+def test_interrupted_progress_save_keeps_previous_file(tmp_path: Path) -> None:
+    progress = tmp_path / "progress.json"
+    _save_progress([_outcome("BUG-1")], progress)
+
+    with (
+        patch("evals.run.os.replace", side_effect=KeyboardInterrupt),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        _save_progress([_outcome("BUG-1"), _outcome("BUG-2")], progress)
+
+    assert [o.case_id for o in _load_progress(progress)] == ["BUG-1"]
+    assert [p.name for p in tmp_path.iterdir()] == ["progress.json"]
