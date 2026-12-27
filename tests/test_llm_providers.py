@@ -493,3 +493,28 @@ def test_exhausted_rate_limits_still_report_quota_exhausted(monkeypatch) -> None
 
     assert exc_info.value.kind == "quota_exhausted"
     assert exc_info.value.attempts == 4
+
+
+@pytest.mark.parametrize("raw", ["abc", "nan", "inf", "0", "-5"])
+def test_invalid_short_retry_max_env_falls_back_to_default(monkeypatch, raw: str) -> None:
+    """A bad LLM_SHORT_RETRY_MAX_S must not crash the 429 handler mid-run."""
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "groq")
+    monkeypatch.setenv("LLM_SHORT_RETRY_MAX_S", raw)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    responses = [
+        httpx.Response(429, text=_PER_MINUTE_429_BODY),
+        httpx.Response(200, json=_openai_tool_json("write_file", "src/App.tsx")),
+    ]
+    sleeps: list[float] = []
+
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: responses.pop(0))) as mock_http:
+        resp = llm_call(
+            messages=[{"role": "user", "content": "hi"}],
+            http_client=mock_http,
+            sleep_fn=sleeps.append,
+        )
+
+    assert responses == []
+    assert resp.provider == "groq"
+    assert len(sleeps) == 1

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -131,6 +132,27 @@ def reset_llm_state() -> None:
         _REQUESTS_TODAY.clear()
         _COOLING_DOWN_UNTIL.clear()
         _EXHAUSTED_TODAY.clear()
+
+
+def _short_retry_max_s() -> float:
+    """
+    LLM_SHORT_RETRY_MAX_S: the longest Retry-After worth sleeping through.
+    A blank, malformed, non-positive or non-finite value falls back to the default
+    instead of raising mid-run while handling a 429.
+    """
+    raw = os.getenv("LLM_SHORT_RETRY_MAX_S", "").strip()
+    if not raw:
+        return SHORT_RETRY_MAX_S
+    try:
+        value = float(raw)
+    except ValueError:
+        value = float("nan")
+    if not math.isfinite(value) or value <= 0:
+        logger.warning(
+            "Ignoring invalid LLM_SHORT_RETRY_MAX_S=%r; using %ss", raw, SHORT_RETRY_MAX_S
+        )
+        return SHORT_RETRY_MAX_S
+    return value
 
 
 def _today_key() -> str:
@@ -700,9 +722,7 @@ def llm_call(
                     ) from err
 
                 if err.status_code == 429:
-                    short_retry_max = float(
-                        os.getenv("LLM_SHORT_RETRY_MAX_S", str(SHORT_RETRY_MAX_S))
-                    )
+                    short_retry_max = _short_retry_max_s()
                     if err.is_daily_quota or (
                         err.retry_after_s is not None and err.retry_after_s >= short_retry_max
                     ):
