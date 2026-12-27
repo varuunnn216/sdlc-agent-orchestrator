@@ -20,6 +20,7 @@ TEST_CONFIG_PREFIXES = ("package.json", "package-lock.json", "vite.config.", "vi
 MAX_SEARCH_RESULTS = 50
 MAX_SEARCH_FILE_BYTES = 500_000
 INTERNAL_KEYS = {"patch_file", "test_file"}
+VALID_ITEM_TYPES = ("bug", "story")
 _BAD_BRANCH_CHARS = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 
@@ -115,14 +116,24 @@ def list_work_items(
     status: str | None = None,
     config: MCPConfig | None = None,
 ) -> list[dict[str, Any]]:
-    """List backlog work items filtered by optional type ('bug'|'story') and status."""
+    """
+    List backlog work items filtered by optional type ('bug'|'story') and status.
+
+    Filters ignore case and surrounding whitespace. An unknown `item_type` (e.g.
+    'bugs') raises ValueError naming the valid types, instead of matching nothing.
+    """
     cfg = config or MCPConfig()
     items = _load_all_items(cfg.repo_root)
 
-    if item_type and item_type.lower() != "all":
-        items = [i for i in items if i.get("type", "").lower() == item_type.lower()]
-    if status and status.lower() != "all":
-        items = [i for i in items if i.get("status", "").lower() == status.lower()]
+    wanted_type = (item_type or "").strip().lower()
+    wanted_status = (status or "").strip().lower()
+    if wanted_type and wanted_type != "all":
+        if wanted_type not in VALID_ITEM_TYPES:
+            valid = ", ".join(repr(t) for t in (*VALID_ITEM_TYPES, "all"))
+            raise ValueError(f"Unknown work item type {item_type!r}. Valid types: {valid}.")
+        items = [i for i in items if str(i.get("type") or "").lower() == wanted_type]
+    if wanted_status and wanted_status != "all":
+        items = [i for i in items if str(i.get("status") or "").lower() == wanted_status]
 
     return [_sanitize_item(i) for i in items]
 

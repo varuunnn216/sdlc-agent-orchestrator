@@ -248,7 +248,10 @@ def demo_status(request: Request) -> dict[str, Any]:
 @app.get("/api/work-items")
 def get_work_items(type: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
     """Return mock backlog work items."""
-    return list_work_items(item_type=type, status=status)
+    try:
+        return list_work_items(item_type=type, status=status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/runs")

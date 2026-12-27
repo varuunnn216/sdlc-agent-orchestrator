@@ -31,6 +31,10 @@ def test_health_and_work_items() -> None:
     assert len(bugs) == 6
     assert all(b["type"] == "bug" for b in bugs)
 
+    bad = client.get("/api/work-items?type=bugs")
+    assert bad.status_code == 400
+    assert "Unknown work item type" in bad.json()["detail"]
+
 
 def test_run_lifecycle_approve_and_reject(tmp_path: Path) -> None:
     RUNS.clear()

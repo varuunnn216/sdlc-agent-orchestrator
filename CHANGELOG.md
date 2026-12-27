@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `list_work_items` (MCP tool and `GET /api/work-items`) now ignores case and whitespace in its `type`/`status` filters and rejects an unknown type such as `bugs` with an error naming `bug`, `story` and `all` (a 400 from the API) instead of returning an empty list.
 - `open_pr` now strips the PR title, reports a blank title as `PR title must be non-empty.` (instead of blaming the branch too), and rejects multi-line titles that git would split into a subject and body.
 - `evals/results/progress.json` is now written to a temp file and swapped into place, so interrupting an eval mid-save can no longer leave a truncated file that breaks `--resume`/`--budget`.
 - The eval runner's final Vitest check now uses `TEST_TIMEOUT_S` like the agents' `run_tests` tool, instead of a fixed 60s that could fail a case on a slow host after the agent's own tests passed.

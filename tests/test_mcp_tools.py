@@ -49,6 +49,14 @@ def test_list_and_get_work_items() -> None:
     assert item["id"] == "BUG-1"
     assert "patch_file" not in item
 
+
+def test_list_work_items_normalises_filters_and_rejects_unknown_type() -> None:
+    assert len(list_work_items(item_type=" Bug ", status=" OPEN ")) == 6
+    assert len(list_work_items(item_type="ALL")) == 16
+
+    with pytest.raises(ValueError, match="Unknown work item type 'bugs'.*'bug', 'story', 'all'"):
+        list_work_items(item_type="bugs")
+
     with pytest.raises(ValueError, match="Work item not found"):
         get_work_item("NOPE-999")
 
