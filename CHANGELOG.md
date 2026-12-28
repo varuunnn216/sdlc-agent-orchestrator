@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- A blank work item ID now fails with `Work item ID must be non-empty` from `get_work_item`, and `POST /api/runs` returns a 422 for a blank `item_id`, instead of a "not found" error listing every known ID.
 - `open_pr` now checks that `GITHUB_REPO` is `owner/name` and `GITHUB_BASE_BRANCH` is a valid branch different from the PR branch before running git, so a bad setting no longer leaves a pushed branch behind a failed GitHub API call.
 - A blank `GITHUB_REPO` or `GITHUB_BASE_BRANCH` now falls back to the default repo/`main`, and surrounding whitespace (e.g. a trailing newline on `GITHUB_TOKEN`) is stripped, instead of producing a `repos//pulls` URL, an empty PR base or an invalid auth header.
 - A malformed, non-positive or non-finite `LLM_SHORT_RETRY_MAX_S` now falls back to the 120s default with a warning, instead of crashing the run with a `ValueError` the first time a provider returns 429.

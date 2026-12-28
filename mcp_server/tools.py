@@ -151,6 +151,8 @@ def get_work_item(item_id: str, config: MCPConfig | None = None) -> dict[str, An
     """Return a single backlog work item by ID (case- and whitespace-insensitive)."""
     cfg = config or MCPConfig()
     wanted = (item_id or "").strip().upper()
+    if not wanted:
+        raise ValueError("Work item ID must be non-empty (e.g. 'BUG-1').")
     items = _load_all_items(cfg.repo_root)
     for item in items:
         if str(item.get("id", "")).upper() == wanted:

@@ -66,6 +66,12 @@ def test_get_work_item_normalizes_id(raw: str) -> None:
     assert get_work_item(raw)["id"] == "BUG-2"
 
 
+@pytest.mark.parametrize("raw", ["", "   ", None])
+def test_get_work_item_rejects_blank_id(raw) -> None:
+    with pytest.raises(ValueError, match="must be non-empty"):
+        get_work_item(raw)
+
+
 def test_get_work_item_not_found_lists_known_ids() -> None:
     with pytest.raises(ValueError, match="Known IDs:") as excinfo:
         get_work_item("BUG-99")

@@ -292,3 +292,17 @@ def test_start_run_normalises_item_id(tmp_path: Path, monkeypatch) -> None:
     assert applied == ["BUG-1"]
     assert started == ["BUG-1"]
     assert RUNS[body["run_id"]].item_id == "BUG-1"
+
+
+def test_start_run_rejects_blank_item_id_without_using_quota() -> None:
+    from api.main import DEMO_GLOBAL_COUNTS, DEMO_IP_COUNTS
+
+    DEMO_IP_COUNTS.clear()
+    DEMO_GLOBAL_COUNTS.clear()
+    with patch("api.main.apply_case") as mock_apply:
+        for blank in ("", "   "):
+            res = client.post("/api/runs", json={"item_id": blank, "dry_run": True})
+            assert res.status_code == 422
+            assert "item_id must be non-empty" in res.text
+    mock_apply.assert_not_called()
+    assert not DEMO_IP_COUNTS and not DEMO_GLOBAL_COUNTS

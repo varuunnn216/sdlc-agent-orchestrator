@@ -106,7 +106,10 @@ class StartRunRequest(BaseModel):
     def _canonical_item_id(cls, value: str) -> str:
         # apply_case and get_work_item already accept " bug-1 "; normalise here too so the
         # run ID, working directory and reported item_id use the canonical "BUG-1" form.
-        return value.strip().upper()
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("item_id must be non-empty (e.g. 'BUG-1')")
+        return value
 
 
 class RejectRunRequest(BaseModel):
