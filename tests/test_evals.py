@@ -27,6 +27,35 @@ def test_cases_jsonl_has_15_cases_with_bug6_held_out() -> None:
     assert sum(1 for c in cases if c["type"] == "bug") == 5
 
 
+def test_load_cases_skips_blank_lines(tmp_path: Path) -> None:
+    path = tmp_path / "cases.jsonl"
+    path.write_text(
+        '{"id": "BUG-1", "type": "bug", "difficulty": "easy"}\n\n   \n'
+        '{"id": "STORY-1", "type": "story", "difficulty": "easy"}\n',
+        encoding="utf-8",
+    )
+    assert [c["id"] for c in load_cases(path)] == ["BUG-1", "STORY-1"]
+
+
+@pytest.mark.parametrize(
+    ("bad_line", "message"),
+    [
+        ('{"id": "BUG-1", "type": "bug",', r"cases\.jsonl:2: invalid JSON"),
+        ('["BUG-1", "bug", "easy"]', r"cases\.jsonl:2: expected a JSON object"),
+        ('{"id": "BUG-1", "type": "bug"}', r"cases\.jsonl:2: case is missing difficulty"),
+        ('{"id": " ", "difficulty": "easy"}', r"cases\.jsonl:2: case is missing id, type"),
+    ],
+)
+def test_load_cases_reports_bad_line(tmp_path: Path, bad_line: str, message: str) -> None:
+    path = tmp_path / "cases.jsonl"
+    path.write_text(
+        '{"id": "STORY-1", "type": "story", "difficulty": "easy"}\n' + bad_line + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=message):
+        load_cases(path)
+
+
 def test_evaluate_case_isolated_workdir_and_report(tmp_path: Path) -> None:
     case = {"id": "BUG-1", "type": "bug", "difficulty": "easy"}
     fake_state = RunState(

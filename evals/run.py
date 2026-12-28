@@ -103,14 +103,31 @@ class CaseOutcome:
     failure_reason: str = ""
 
 
+REQUIRED_CASE_KEYS = ("id", "type", "difficulty")
+
+
 def load_cases(cases_path: Path = CASES_FILE) -> list[dict]:
-    """Load evaluation cases from JSONL."""
-    lines = [
-        line.strip()
-        for line in cases_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    return [json.loads(line) for line in lines]
+    """Load evaluation cases from JSONL.
+
+    Raises ValueError naming the file and line for malformed JSON or a case missing
+    `id`/`type`/`difficulty`, so a bad line fails before any agent run is spent
+    instead of as a KeyError once that case has finished.
+    """
+    cases: list[dict] = []
+    for number, line in enumerate(cases_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            case = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{cases_path}:{number}: invalid JSON ({exc.msg})") from None
+        if not isinstance(case, dict):
+            raise ValueError(f"{cases_path}:{number}: expected a JSON object per line")
+        missing = [k for k in REQUIRED_CASE_KEYS if not str(case.get(k) or "").strip()]
+        if missing:
+            raise ValueError(f"{cases_path}:{number}: case is missing {', '.join(missing)}")
+        cases.append(case)
+    return cases
 
 
 def _save_progress(outcomes: list[CaseOutcome], progress_path: Path = PROGRESS_FILE) -> None:
