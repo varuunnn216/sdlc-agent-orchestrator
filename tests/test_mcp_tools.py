@@ -290,6 +290,30 @@ def test_open_pr_rejects_option_like_branch_before_running_git(scoped_config: MC
         mock_sub.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"github_repo": "sdlc-agent-orchestrator"}, "GITHUB_REPO must be 'owner/name'"),
+        ({"github_repo": "a/b/c"}, "GITHUB_REPO must be 'owner/name'"),
+        ({"github_repo": "https://github.com/a/b"}, "GITHUB_REPO must be 'owner/name'"),
+        ({"github_base_branch": "ma in"}, "GITHUB_BASE_BRANCH is invalid"),
+        ({"github_base_branch": "fix/bug-1"}, "same as the base branch"),
+    ],
+)
+def test_open_pr_rejects_bad_target_before_running_git(
+    scoped_config: MCPConfig, overrides: dict, message: str
+) -> None:
+    cfg = MCPConfig(workdir=scoped_config.workdir, github_token="fake-token", dry_run=False, **overrides)
+    with (
+        patch("mcp_server.tools.subprocess.run") as mock_sub,
+        patch("mcp_server.tools.httpx.post") as mock_post,
+    ):
+        with pytest.raises(ValueError, match=message):
+            open_pr("fix/bug-1", "Fix BUG-1", "body", dry_run=False, config=cfg)
+    mock_sub.assert_not_called()
+    mock_post.assert_not_called()
+
+
 def test_open_pr_dry_run_reports_stripped_branch(scoped_config: MCPConfig) -> None:
     result = open_pr(" fix/bug-1 ", "Fix BUG-1", "", dry_run=True, config=scoped_config)
     assert result["branch"] == "fix/bug-1"

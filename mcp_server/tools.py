@@ -22,6 +22,7 @@ MAX_SEARCH_FILE_BYTES = 500_000
 INTERNAL_KEYS = {"patch_file", "test_file"}
 VALID_ITEM_TYPES = ("bug", "story")
 _BAD_BRANCH_CHARS = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+_GITHUB_REPO_RE = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 
 
 def _env_flag(name: str) -> bool:
@@ -342,6 +343,20 @@ def open_pr(
 
     if not cfg.github_token:
         raise ValueError("GITHUB_TOKEN is required to open a real PR.")
+    # Check the target before touching git, so a bad setting can't leave a branch
+    # committed and pushed with no PR to show for it.
+    if not _GITHUB_REPO_RE.fullmatch(cfg.github_repo):
+        raise ValueError(
+            f"GITHUB_REPO must be 'owner/name', got {cfg.github_repo!r}."
+        )
+    try:
+        base_branch = validate_branch_name(cfg.github_base_branch)
+    except ValueError as exc:
+        raise ValueError(f"GITHUB_BASE_BRANCH is invalid: {exc}") from None
+    if base_branch == branch:
+        raise ValueError(
+            f"PR branch {branch!r} is the same as the base branch; choose a different branch name."
+        )
 
     # Create branch, commit changes in workdir, and push to origin if configured.
     _git(cfg, "checkout", "-B", branch)
@@ -356,7 +371,7 @@ def open_pr(
             "Authorization": f"Bearer {cfg.github_token}",
             "Accept": "application/vnd.github+json",
         },
-        json={"title": title, "head": branch, "base": cfg.github_base_branch, "body": body},
+        json={"title": title, "head": branch, "base": base_branch, "body": body},
         timeout=30.0,
     )
     response.raise_for_status()
