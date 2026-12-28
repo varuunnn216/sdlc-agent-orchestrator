@@ -28,6 +28,11 @@ def _env_flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_str(name: str, default: str = "") -> str:
+    """Env var with surrounding whitespace removed; blank or unset gives `default`."""
+    return os.getenv(name, "").strip() or default
+
+
 @dataclass
 class MCPConfig:
     """Configuration for MCP tools."""
@@ -35,12 +40,15 @@ class MCPConfig:
     repo_root: Path = REPO_ROOT
     workdir: Path = DEFAULT_WORKDIR
     protect_tests: bool = False
-    github_token: str = field(default_factory=lambda: os.getenv("GITHUB_TOKEN", ""))
+    # Blank values (e.g. `GITHUB_REPO=` left in a .env) fall back to the defaults, and
+    # stray whitespace or a trailing newline is dropped, so neither ends up in the API
+    # URL, the PR base or the Authorization header.
+    github_token: str = field(default_factory=lambda: _env_str("GITHUB_TOKEN"))
     github_repo: str = field(
-        default_factory=lambda: os.getenv("GITHUB_REPO", "varuunnn216/sdlc-agent-orchestrator")
+        default_factory=lambda: _env_str("GITHUB_REPO", "varuunnn216/sdlc-agent-orchestrator")
     )
     github_base_branch: str = field(
-        default_factory=lambda: os.getenv("GITHUB_BASE_BRANCH", "main")
+        default_factory=lambda: _env_str("GITHUB_BASE_BRANCH", "main")
     )
     dry_run: bool = field(default_factory=lambda: _env_flag("DRY_RUN"))
 

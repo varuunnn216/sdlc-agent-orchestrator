@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- A blank `GITHUB_REPO` or `GITHUB_BASE_BRANCH` now falls back to the default repo/`main`, and surrounding whitespace (e.g. a trailing newline on `GITHUB_TOKEN`) is stripped, instead of producing a `repos//pulls` URL, an empty PR base or an invalid auth header.
 - A malformed, non-positive or non-finite `LLM_SHORT_RETRY_MAX_S` now falls back to the 120s default with a warning, instead of crashing the run with a `ValueError` the first time a provider returns 429.
 - `list_work_items` (MCP tool and `GET /api/work-items`) now ignores case and whitespace in its `type`/`status` filters and rejects an unknown type such as `bugs` with an error naming `bug`, `story` and `all` (a 400 from the API) instead of returning an empty list.
 - `open_pr` now strips the PR title, reports a blank title as `PR title must be non-empty.` (instead of blaming the branch too), and rejects multi-line titles that git would split into a subject and body.

@@ -226,6 +226,22 @@ def test_dry_run_env_falsy_values(raw: str, monkeypatch) -> None:
     assert MCPConfig().dry_run is False
 
 
+def test_github_env_blank_values_fall_back_and_whitespace_is_stripped(monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_REPO", "   ")
+    monkeypatch.setenv("GITHUB_BASE_BRANCH", "")
+    monkeypatch.setenv("GITHUB_TOKEN", " ghp_example\n")
+    cfg = MCPConfig()
+    assert cfg.github_repo == "varuunnn216/sdlc-agent-orchestrator"
+    assert cfg.github_base_branch == "main"
+    assert cfg.github_token == "ghp_example"
+
+    monkeypatch.setenv("GITHUB_REPO", " me/fork ")
+    monkeypatch.setenv("GITHUB_BASE_BRANCH", " develop\n")
+    cfg = MCPConfig()
+    assert cfg.github_repo == "me/fork"
+    assert cfg.github_base_branch == "develop"
+
+
 def test_mcp_server_open_pr_defers_to_dry_run_env(monkeypatch) -> None:
     from mcp_server import server
 
