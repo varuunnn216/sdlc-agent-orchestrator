@@ -206,7 +206,12 @@ def _allow_real_pr() -> bool:
 
 def _client_ip(request: Request) -> str:
     if _env_flag("TRUST_PROXY"):
-        trusted_header = os.getenv("TRUSTED_IP_HEADER", "x-forwarded-for").lower()
+        # A blank `TRUSTED_IP_HEADER=` or stray whitespace would otherwise look up a
+        # header that never exists, silently putting every client behind the proxy
+        # into one shared rate-limit bucket.
+        trusted_header = (
+            os.getenv("TRUSTED_IP_HEADER", "").strip().lower() or "x-forwarded-for"
+        )
         header_val = request.headers.get(trusted_header, "")
         if header_val:
             # Rightmost entry added by the trusted reverse proxy when using X-Forwarded-For

@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- With `TRUST_PROXY` on, a blank `TRUSTED_IP_HEADER` now falls back to `X-Forwarded-For` and surrounding whitespace is ignored, instead of looking up a header that never exists and rate-limiting every visitor as the proxy's IP.
 - `evals/run.py` now checks `cases.jsonl` up front and reports a malformed line or a case missing `id`/`type`/`difficulty` with its file and line number, instead of a bare `JSONDecodeError` or a `KeyError` after that case's agent run.
 - A blank work item ID now fails with `Work item ID must be non-empty` from `get_work_item`, and `POST /api/runs` returns a 422 for a blank `item_id`, instead of a "not found" error listing every known ID.
 - `open_pr` now checks that `GITHUB_REPO` is `owner/name` and `GITHUB_BASE_BRANCH` is a valid branch different from the PR branch before running git, so a bad setting no longer leaves a pushed branch behind a failed GitHub API call.

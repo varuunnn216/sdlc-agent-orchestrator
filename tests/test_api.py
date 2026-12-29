@@ -254,6 +254,28 @@ def test_trust_proxy_on_uses_forwarded_ip(monkeypatch) -> None:
     assert _client_ip(request) == "10.0.0.1"
 
 
+@pytest.mark.parametrize("raw", ["", "   ", "\n"])
+def test_blank_trusted_ip_header_falls_back_to_forwarded_for(raw: str, monkeypatch) -> None:
+    from api.main import _client_ip
+
+    monkeypatch.setenv("TRUST_PROXY", "on")
+    monkeypatch.setenv("TRUSTED_IP_HEADER", raw)
+    request = MagicMock()
+    request.headers = {"x-forwarded-for": "203.0.113.9, 198.51.100.7"}
+    request.client.host = "10.0.0.1"
+    assert _client_ip(request) == "198.51.100.7"
+
+
+def test_trusted_ip_header_ignores_case_and_whitespace(monkeypatch) -> None:
+    from api.main import _client_ip
+
+    monkeypatch.setenv("TRUST_PROXY", "on")
+    monkeypatch.setenv("TRUSTED_IP_HEADER", " X-Real-IP \n")
+    request = MagicMock()
+    request.headers = {"x-real-ip": "198.51.100.42"}
+    request.client.host = "10.0.0.1"
+    assert _client_ip(request) == "198.51.100.42"
+
 def test_start_run_normalises_item_id(tmp_path: Path, monkeypatch) -> None:
     from api.main import DEMO_GLOBAL_COUNTS, DEMO_IP_COUNTS
 
