@@ -102,6 +102,16 @@ def test_run_lifecycle_approve_and_reject(tmp_path: Path) -> None:
         assert reject_res.json()["reject_reason"] == "Needs cleanup"
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("", "Rejected by reviewer"), ("  \n", "Rejected by reviewer"), ("  Needs tests  ", "Needs tests")],
+)
+def test_reject_reason_is_stripped_and_blank_uses_default(raw: str, expected: str) -> None:
+    from api.main import RejectRunRequest
+
+    assert RejectRunRequest(reason=raw).reason == expected
+    assert RejectRunRequest().reason == "Rejected by reviewer"
+
 def test_demo_status_and_rate_limit_guardrails(tmp_path: Path, monkeypatch) -> None:
     from api.main import DEMO_GLOBAL_COUNTS, DEMO_IP_COUNTS
 

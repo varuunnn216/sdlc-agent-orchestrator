@@ -112,8 +112,18 @@ class StartRunRequest(BaseModel):
         return value
 
 
+DEFAULT_REJECT_REASON = "Rejected by reviewer"
+
+
 class RejectRunRequest(BaseModel):
-    reason: str = "Rejected by reviewer"
+    reason: str = DEFAULT_REJECT_REASON
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_or_default(cls, value: str) -> str:
+        # A blank reason (e.g. an empty text box in the UI) would otherwise be stored
+        # as an empty reject_reason in the run state and the audit log.
+        return value.strip() or DEFAULT_REJECT_REASON
 
 
 @dataclass
