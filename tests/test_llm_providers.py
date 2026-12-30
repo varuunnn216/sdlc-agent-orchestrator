@@ -518,3 +518,22 @@ def test_invalid_short_retry_max_env_falls_back_to_default(monkeypatch, raw: str
     assert responses == []
     assert resp.provider == "groq"
     assert len(sleeps) == 1
+
+
+def test_retry_after_header_accepts_seconds_and_http_dates() -> None:
+    from datetime import UTC, datetime
+
+    from agent.llm import _parse_retry_after, _parse_retry_after_header
+
+    now = datetime(2026, 10, 21, 7, 27, 0, tzinfo=UTC)
+    assert _parse_retry_after_header("120", now) == 120.0
+    assert _parse_retry_after_header(" 1.5 ", now) == 1.5
+    assert _parse_retry_after_header("Wed, 21 Oct 2026 07:28:00 GMT", now) == 60.0
+    # A date already in the past means "retry now", not a negative delay.
+    assert _parse_retry_after_header("Wed, 21 Oct 2026 07:00:00 GMT", now) == 0.0
+    for unusable in (None, "", "soon", "-5", "nan", "inf", "Infinity"):
+        assert _parse_retry_after_header(unusable, now) is None
+
+    # An unusable header falls back to the delay in the error body.
+    delay, _ = _parse_retry_after(httpx.Headers({"retry-after": "inf"}), "Please retry in 12s.")
+    assert delay == 12.0

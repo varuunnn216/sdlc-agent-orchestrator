@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -267,6 +268,32 @@ def get_llm_status() -> dict[str, Any]:
     }
 
 
+def _parse_retry_after_header(value: str | None, now: datetime | None = None) -> float | None:
+    """Seconds to wait from a Retry-After header, or None if it is missing or unusable.
+
+    RFC 9110 allows either delay-seconds (`120`) or an HTTP-date
+    (`Wed, 21 Oct 2026 07:28:00 GMT`); the date form is converted to a delay from
+    `now`. Negative, NaN or infinite values are ignored (an infinite delay would
+    otherwise crash the cooldown bookkeeping), and a date in the past means 0.
+    """
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    try:
+        seconds = float(raw)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(raw)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        seconds = max(0.0, (when - (now or datetime.now(UTC))).total_seconds())
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return seconds
+
+
 def _parse_retry_after(headers: httpx.Headers | None, body_text: str) -> tuple[float | None, bool]:
     """Extract retry delay (seconds) and whether this is a daily quota error."""
     lower = body_text.lower()
@@ -274,12 +301,7 @@ def _parse_retry_after(headers: httpx.Headers | None, body_text: str) -> tuple[f
     # Extract retry delay from Retry-After header or error body (e.g. retryDelay: '55s', '8m34s')
     retry_after_s: float | None = None
     if headers:
-        ra = headers.get("retry-after")
-        if ra:
-            try:
-                retry_after_s = float(ra)
-            except ValueError:
-                pass
+        retry_after_s = _parse_retry_after_header(headers.get("retry-after"))
 
     if retry_after_s is None:
         m_min_sec = re.search(r"([0-9]+)m([0-9]+(?:\.[0-9]+)?)s", lower)
