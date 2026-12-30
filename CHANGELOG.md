@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `ALLOWED_ORIGINS` entries now have trailing slashes dropped (a browser's `Origin` never has one, so `https://app.example.com/` silently blocked the UI), and a blank value falls back to the local dev origins instead of allowing none.
 - `POST /api/runs/{run_id}/reject` now strips the reason and records the default "Rejected by reviewer" for a blank one, instead of storing an empty `reject_reason`.
 - With `TRUST_PROXY` on, a blank `TRUSTED_IP_HEADER` now falls back to `X-Forwarded-For` and surrounding whitespace is ignored, instead of looking up a header that never exists and rate-limiting every visitor as the proxy's IP.
 - `evals/run.py` now checks `cases.jsonl` up front and reports a malformed line or a case missing `id`/`type`/`difficulty` with its file and line number, instead of a bare `JSONDecodeError` or a `KeyError` after that case's agent run.

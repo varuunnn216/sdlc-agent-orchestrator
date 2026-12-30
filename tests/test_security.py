@@ -118,3 +118,19 @@ def test_api_security_headers_body_cap_proxy_ip_and_workdir_cleanup(
         rej = client.post(f"/api/runs/{run_id}/reject", json={"reason": "done"})
         assert rej.status_code == 200
         assert not (tmp_path / run_id).exists()
+
+
+def test_allowed_origins_parsing() -> None:
+    from api.main import DEFAULT_ALLOWED_ORIGINS, _parse_allowed_origins
+
+    defaults = DEFAULT_ALLOWED_ORIGINS.split(",")
+    # Unset or blank falls back to the local dev origins instead of blocking everything.
+    assert _parse_allowed_origins(None) == defaults
+    assert _parse_allowed_origins("  ") == defaults
+    # Trailing slashes (never sent in an Origin header) are dropped; duplicates collapse.
+    assert _parse_allowed_origins(" https://app.example.com/ ,https://app.example.com") == [
+        "https://app.example.com"
+    ]
+    # A wildcard is ignored rather than turning CORS fully open.
+    assert _parse_allowed_origins("*, https://ui.example.com") == ["https://ui.example.com"]
+    assert _parse_allowed_origins("*") == []

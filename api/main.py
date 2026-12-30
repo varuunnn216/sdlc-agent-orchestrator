@@ -42,11 +42,29 @@ RUNS_WORK_ROOT = REPO_ROOT / ".work" / "runs"
 MAX_REQUEST_BYTES = 64 * 1024  # 64 KB
 IS_PROD = os.getenv("APP_ENV", "").strip().lower() == "production"
 
-_raw_origins = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173",
-)
-ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip() and o.strip() != "*"]
+DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+
+def _parse_allowed_origins(raw: str | None) -> list[str]:
+    """Parse ALLOWED_ORIGINS into the exact strings browsers send as `Origin`.
+
+    A browser's Origin header never ends in '/', so a value copied from the address
+    bar (`https://app.example.com/`) would never match and CORS would silently block
+    the UI; trailing slashes are dropped. `*` is ignored (credentials-free wildcard
+    CORS is not allowed here), and a blank value falls back to the local dev origins
+    instead of blocking every origin.
+    """
+    origins: list[str] = []
+    for part in (raw or "").split(","):
+        origin = part.strip().rstrip("/")
+        if origin and origin != "*" and origin not in origins:
+            origins.append(origin)
+    if not origins and not (raw or "").strip():
+        return _parse_allowed_origins(DEFAULT_ALLOWED_ORIGINS)
+    return origins
+
+
+ALLOWED_ORIGINS = _parse_allowed_origins(os.getenv("ALLOWED_ORIGINS"))
 
 app = FastAPI(
     title="SDLC Agent Orchestrator API",
