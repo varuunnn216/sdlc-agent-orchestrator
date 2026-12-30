@@ -537,3 +537,23 @@ def test_retry_after_header_accepts_seconds_and_http_dates() -> None:
     # An unusable header falls back to the delay in the error body.
     delay, _ = _parse_retry_after(httpx.Headers({"retry-after": "inf"}), "Please retry in 12s.")
     assert delay == 12.0
+
+
+def test_provider_order_dedupes_and_reports_unknown_names(monkeypatch, caplog) -> None:
+    import logging
+
+    from agent import llm
+
+    monkeypatch.setattr(llm, "_warned_provider_orders", set())
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", " Groq, gemini ,groq,,gemeni")
+    with caplog.at_level(logging.WARNING, logger="agent.llm"):
+        assert llm.get_provider_order() == ["groq", "gemini"]
+        llm.get_provider_order()
+    warnings = [r.getMessage() for r in caplog.records if "LLM_PROVIDER_ORDER" in r.getMessage()]
+    assert len(warnings) == 1  # warned once per value, not on every call
+    assert "'gemeni'" in warnings[0]
+
+    # Nothing valid at all: use the defaults rather than failing later with a
+    # misleading "no API keys configured" error.
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "gemeni")
+    assert llm.get_provider_order() == list(llm.DEFAULT_PROVIDER_ORDER)

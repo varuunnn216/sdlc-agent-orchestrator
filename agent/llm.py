@@ -176,13 +176,40 @@ def _is_valid_key(value: str | None) -> bool:
     return not any(lower.startswith(p) for p in _PLACEHOLDER_PREFIXES)
 
 
+_warned_provider_orders: set[str] = set()
+
+
 def get_provider_order() -> list[str]:
-    """Return configured provider order from LLM_PROVIDER_ORDER."""
+    """Return configured provider order from LLM_PROVIDER_ORDER.
+
+    Names are case-insensitive and duplicates are dropped (a repeated provider would
+    be retried twice and halve the 429 retries of a sole provider). Unknown names are
+    skipped with a warning naming the valid ones; if none are valid, the default order
+    is used, so a typo such as `gemeni` is reported as such instead of surfacing later
+    as "No LLM provider API keys are configured".
+    """
     raw = os.getenv("LLM_PROVIDER_ORDER", "")
     if not raw.strip():
         return list(DEFAULT_PROVIDER_ORDER)
-    order = [p.strip().lower() for p in raw.split(",") if p.strip()]
-    return [p for p in order if p in PROVIDER_DEFAULTS]
+    order: list[str] = []
+    unknown: list[str] = []
+    for part in raw.split(","):
+        name = part.strip().lower()
+        if not name:
+            continue
+        if name not in PROVIDER_DEFAULTS:
+            unknown.append(name)
+        elif name not in order:
+            order.append(name)
+    if unknown and raw not in _warned_provider_orders:
+        _warned_provider_orders.add(raw)
+        logger.warning(
+            "Ignoring unknown provider(s) %s in LLM_PROVIDER_ORDER; valid providers: %s%s",
+            ", ".join(repr(u) for u in unknown),
+            ", ".join(PROVIDER_DEFAULTS),
+            "" if order else f". Using the default order: {','.join(DEFAULT_PROVIDER_ORDER)}",
+        )
+    return order or list(DEFAULT_PROVIDER_ORDER)
 
 
 def get_provider_model(provider: str) -> str:
