@@ -9,7 +9,7 @@ import shutil
 import sys
 import time
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import MISSING, asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -143,10 +143,37 @@ def _save_progress(outcomes: list[CaseOutcome], progress_path: Path = PROGRESS_F
 
 
 def _load_progress(progress_path: Path = PROGRESS_FILE) -> list[CaseOutcome]:
+    """Load saved outcomes for --resume/--budget.
+
+    Keys this version doesn't know (e.g. from a newer runner) are ignored. A file
+    that isn't valid progress raises ValueError naming it, instead of a bare
+    JSONDecodeError/TypeError traceback.
+    """
     if not progress_path.exists():
         return []
-    raw = json.loads(progress_path.read_text(encoding="utf-8"))
-    return [CaseOutcome(**row) for row in raw]
+    hint = "delete it or run without --resume/--budget"
+    try:
+        raw = json.loads(progress_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{progress_path}: invalid JSON ({exc.msg}); {hint}") from None
+    if not isinstance(raw, list):
+        raise ValueError(f"{progress_path}: expected a JSON list of outcomes; {hint}")
+    known = {f.name for f in fields(CaseOutcome)}
+    outcomes: list[CaseOutcome] = []
+    for index, row in enumerate(raw):
+        if not isinstance(row, dict):
+            raise ValueError(f"{progress_path}: entry {index} is not an object; {hint}")
+        try:
+            outcomes.append(CaseOutcome(**{k: v for k, v in row.items() if k in known}))
+        except TypeError:
+            missing = sorted(
+                f.name for f in fields(CaseOutcome)
+                if f.default is MISSING and f.name not in row
+            )
+            raise ValueError(
+                f"{progress_path}: entry {index} is missing {', '.join(missing)}; {hint}"
+            ) from None
+    return outcomes
 
 
 def evaluate_case(
@@ -403,7 +430,11 @@ def main() -> None:
             cases = cases[: args.limit]
 
     use_resume = args.resume or (args.budget is not None)
-    existing = _load_progress() if use_resume else []
+    try:
+        existing = _load_progress() if use_resume else []
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
     by_key: dict[tuple[int, str], CaseOutcome] = {
         (o.pass_index, o.case_id): o for o in existing
     }

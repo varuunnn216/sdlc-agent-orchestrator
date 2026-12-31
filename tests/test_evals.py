@@ -206,3 +206,35 @@ def test_cli_rejects_unknown_case_before_running(monkeypatch, capsys) -> None:
     assert exc.value.code == 2
     assert "--case: Work item not found: 'BUG-99'" in capsys.readouterr().err
     evaluate.assert_not_called()
+
+
+def test_load_progress_ignores_unknown_keys(tmp_path: Path) -> None:
+    import json
+
+    path = tmp_path / "progress.json"
+    row = {
+        "case_id": "BUG-1", "item_type": "bug", "difficulty": "easy", "passed": True,
+        "status": "awaiting_approval", "tool_calls": 3, "total_tokens": 100,
+        "duration_s": 1.0, "added_in_a_later_version": 7,
+    }
+    path.write_text(json.dumps([row]), encoding="utf-8")
+    [outcome] = _load_progress(path)
+    assert outcome.case_id == "BUG-1" and outcome.passed
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ('[{"case_id": "BUG-1"', "invalid JSON"),
+        ('{"case_id": "BUG-1"}', "expected a JSON list"),
+        ('["BUG-1"]', "entry 0 is not an object"),
+        ('[{"case_id": "BUG-1", "passed": true}]', "entry 0 is missing difficulty, duration_s"),
+    ],
+)
+def test_load_progress_reports_bad_file(tmp_path: Path, content: str, message: str) -> None:
+    path = tmp_path / "progress.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="progress.json") as exc:
+        _load_progress(path)
+    assert message in str(exc.value)
+    assert "--resume" in str(exc.value)
