@@ -14,12 +14,20 @@ DEFAULT_WORKDIR = REPO_ROOT / ".work" / "sample-app"
 
 
 def _check_workdir_is_safe(workdir: Path) -> None:
-    """Refuse workdirs that overlap /sample-app.
+    """Refuse workdirs that overlap /sample-app or aren't a plain directory.
 
     The workdir is deleted before copying, so pointing it at sample-app or any
     of its parents (e.g. the repo root) would wipe the source; pointing it inside
     sample-app would make the copy recurse into itself.
     """
+    # rmtree() can't remove these: a file failed with NotADirectoryError and a
+    # symlink with "Cannot call rmtree on a symbolic link", after a confusing trace.
+    if workdir.is_symlink():
+        raise ValueError(
+            f"Refusing to reset {workdir}: it is a symbolic link; pass the directory it points to."
+        )
+    if workdir.exists() and not workdir.is_dir():
+        raise ValueError(f"Refusing to reset {workdir}: it exists and is not a directory.")
     target = workdir.resolve()
     source = SAMPLE_APP.resolve()
     if target == source or target in source.parents or source in target.parents:
