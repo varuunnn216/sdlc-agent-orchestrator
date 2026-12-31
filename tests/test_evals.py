@@ -188,3 +188,21 @@ def test_interrupted_progress_save_keeps_previous_file(tmp_path: Path) -> None:
 
     assert [o.case_id for o in _load_progress(progress)] == ["BUG-1"]
     assert [p.name for p in tmp_path.iterdir()] == ["progress.json"]
+
+
+def test_single_case_uses_backlog_spelling_of_id() -> None:
+    from evals.run import single_case
+
+    assert single_case(" bug-6 ") == {"id": "BUG-6", "type": "smoke", "difficulty": "held-out"}
+    assert single_case("story-2")["id"] == "STORY-2"
+
+
+def test_cli_rejects_unknown_case_before_running(monkeypatch, capsys) -> None:
+    import evals.run as run
+
+    monkeypatch.setattr("sys.argv", ["run.py", "--case", "BUG-99"])
+    with patch.object(run, "evaluate_case") as evaluate, pytest.raises(SystemExit) as exc:
+        run.main()
+    assert exc.value.code == 2
+    assert "--case: Work item not found: 'BUG-99'" in capsys.readouterr().err
+    evaluate.assert_not_called()

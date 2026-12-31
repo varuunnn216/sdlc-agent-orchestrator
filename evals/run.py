@@ -23,7 +23,7 @@ from apply_case import apply_case
 
 from agent.llm import get_provider_model, get_provider_order, is_provider_configured
 from agent.orchestrator import AgentConfig, run_agent
-from mcp_server.tools import TEST_TIMEOUT_S, MCPConfig, run_tests
+from mcp_server.tools import TEST_TIMEOUT_S, MCPConfig, get_work_item, run_tests
 
 CASES_FILE = REPO_ROOT / "evals" / "cases.jsonl"
 RESULTS_FILE = REPO_ROOT / "evals" / "results" / "latest.md"
@@ -365,9 +365,27 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def single_case(case_id: str) -> dict:
+    """Build the smoke-test case for `--case`, using the backlog's spelling of the ID.
+
+    `bug-6` and ` BUG-6 ` become `BUG-6`, so the outcome, working directory and
+    --resume key match a normal run. An unknown ID raises ValueError before any
+    provider pacing or agent run.
+    """
+    item = get_work_item(case_id)
+    return {"id": item["id"], "type": "smoke", "difficulty": "held-out"}
+
+
 def main() -> None:
     load_dotenv()
-    args = build_arg_parser().parse_args()
+    parser = build_arg_parser()
+    args = parser.parse_args()
+    smoke_case: dict | None = None
+    if args.case is not None:
+        try:
+            smoke_case = single_case(args.case)
+        except ValueError as exc:
+            parser.error(f"--case: {exc}")
 
     configured = [p for p in get_provider_order() if is_provider_configured(p)]
     if not configured:
@@ -377,8 +395,8 @@ def main() -> None:
         )
         sys.exit(1)
 
-    if args.case:
-        cases = [{"id": args.case, "type": "smoke", "difficulty": "held-out"}]
+    if smoke_case is not None:
+        cases = [smoke_case]
     else:
         cases = load_cases()
         if args.limit:

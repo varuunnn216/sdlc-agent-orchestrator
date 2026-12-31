@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `evals/run.py --case` now accepts any casing or surrounding spaces (`bug-6` runs as `BUG-6`, so its result and `--resume` key match) and rejects an unknown ID with a usage error before pacing or starting an agent run.
 - `LLM_PROVIDER_ORDER` now drops duplicate providers and logs a warning naming unknown ones (e.g. `gemeni`), falling back to the default order when none are valid, instead of failing with a misleading "No LLM provider API keys are configured".
 - A provider's `Retry-After` header in HTTP-date form is now honoured as a delay, and negative, NaN or infinite values are ignored (falling back to the delay in the error body) instead of an `inf` crashing the cooldown with an `OverflowError`.
 - `ALLOWED_ORIGINS` entries now have trailing slashes dropped (a browser's `Origin` never has one, so `https://app.example.com/` silently blocked the UI), and a blank value falls back to the local dev origins instead of allowing none.
