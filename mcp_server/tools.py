@@ -165,7 +165,11 @@ def read_file(path: str, config: MCPConfig | None = None) -> str:
     """Read a UTF-8 file inside the working copy."""
     cfg = config or MCPConfig()
     target = resolve_scoped_path(cfg.workdir, path)
-    if not target.exists() or not target.is_file():
+    if target.is_dir():
+        raise ValueError(
+            f"Cannot read {path}: it is a directory, not a file. Use list_files to see its contents."
+        )
+    if not target.is_file():
         raise FileNotFoundError(f"File not found: {path}")
     try:
         return target.read_text(encoding="utf-8")

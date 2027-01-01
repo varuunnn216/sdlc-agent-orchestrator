@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- MCP `read_file` on a directory (e.g. `src`) now says it is a directory and points to `list_files`, instead of a misleading `File not found`.
 - `open_pr` now reports GitHub's own error when creating the PR fails (e.g. `422: Validation Failed (A pull request already exists ...)`) and says the branch was already committed/pushed, instead of a bare `HTTPStatusError` with no reason.
 - `scripts/reset.py` now refuses a `--workdir` that is a regular file or a symbolic link with a clear usage error, instead of crashing in `rmtree` with `NotADirectoryError` or "Cannot call rmtree on a symbolic link".
 - With `--resume`/`--budget`, `evals/run.py` now ignores unknown keys in `progress.json` and reports a malformed file (bad JSON, wrong shape, missing fields) with its path and how to recover, instead of a `JSONDecodeError`/`TypeError` traceback.

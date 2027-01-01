@@ -94,6 +94,17 @@ def test_read_non_utf8_file_reports_clear_error(scoped_config: MCPConfig) -> Non
         read_file("src/logo.png", config=scoped_config)
 
 
+@pytest.mark.parametrize("dir_path", [".", "src", "src/"])
+def test_read_file_rejects_directory_target(scoped_config: MCPConfig, dir_path: str) -> None:
+    with pytest.raises(ValueError, match="is a directory, not a file"):
+        read_file(dir_path, config=scoped_config)
+
+
+def test_read_missing_file_still_reports_not_found(scoped_config: MCPConfig) -> None:
+    with pytest.raises(FileNotFoundError, match="File not found: src/Missing.tsx"):
+        read_file("src/Missing.tsx", config=scoped_config)
+
+
 @pytest.mark.parametrize("dir_path", [".", "src"])
 def test_write_file_rejects_directory_target(scoped_config: MCPConfig, dir_path: str) -> None:
     with pytest.raises(ValueError, match="is a directory"):
