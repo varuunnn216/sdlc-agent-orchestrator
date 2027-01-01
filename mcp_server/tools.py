@@ -63,8 +63,18 @@ def _load_all_items(repo_root: Path) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for filename in ("stories.json", "bugs.json"):
         path = repo_root / "backlog" / filename
-        if path.exists():
-            items.extend(json.loads(path.read_text(encoding="utf-8")))
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Backlog file {path} is not valid JSON (line {exc.lineno}, column {exc.colno}: "
+                f"{exc.msg})."
+            ) from None
+        if not isinstance(data, list) or not all(isinstance(i, dict) for i in data):
+            raise ValueError(f"Backlog file {path} must be a JSON list of work item objects.")
+        items.extend(data)
     return items
 
 

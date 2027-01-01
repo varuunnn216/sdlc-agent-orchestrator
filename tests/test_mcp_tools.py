@@ -388,3 +388,21 @@ def test_open_pr_reports_github_error_message(
         with pytest.raises(ValueError, match=expected) as excinfo:
             open_pr("fix/bug-1", "Fix BUG-1", "body", dry_run=False, config=cfg)
     assert "Branch 'fix/bug-1' was committed" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ('[{"id": "BUG-1",}]', r"bugs\.json is not valid JSON \(line 1, column "),
+        ('{"id": "BUG-1"}', r"bugs\.json must be a JSON list of work item objects"),
+        ('["BUG-1"]', r"bugs\.json must be a JSON list of work item objects"),
+    ],
+)
+def test_malformed_backlog_file_reports_path(tmp_path: Path, content: str, expected: str) -> None:
+    (tmp_path / "backlog").mkdir()
+    (tmp_path / "backlog" / "bugs.json").write_text(content, encoding="utf-8")
+    cfg = MCPConfig(repo_root=tmp_path)
+    with pytest.raises(ValueError, match=expected):
+        list_work_items(config=cfg)
+    with pytest.raises(ValueError, match=expected):
+        get_work_item("BUG-1", config=cfg)
