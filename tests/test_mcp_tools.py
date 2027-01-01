@@ -339,3 +339,41 @@ def test_open_pr_strips_title_and_rejects_blank_or_multiline(scoped_config: MCPC
         open_pr("fix/bug-1", "   ", "", dry_run=True, config=scoped_config)
     with pytest.raises(ValueError, match="single line"):
         open_pr("fix/bug-1", "Fix BUG-1\nand more", "", dry_run=True, config=scoped_config)
+
+
+@pytest.mark.parametrize(
+    ("status", "payload", "expected"),
+    [
+        (
+            422,
+            {
+                "message": "Validation Failed",
+                "errors": [{"message": "A pull request already exists for me:fix/bug-1."}],
+            },
+            r"\(422\): Validation Failed \(A pull request already exists for me:fix/bug-1\.\)",
+        ),
+        (404, {"message": "Not Found"}, r"\(404\): Not Found\."),
+        (502, None, r"\(502\): Bad gateway"),
+    ],
+)
+def test_open_pr_reports_github_error_message(
+    scoped_config: MCPConfig, status: int, payload, expected: str
+) -> None:
+    import httpx
+
+    request = httpx.Request("POST", "https://api.github.com/repos/me/fork/pulls")
+    if payload is None:
+        response = httpx.Response(status, text="Bad gateway", request=request)
+    else:
+        response = httpx.Response(status, json=payload, request=request)
+    cfg = MCPConfig(
+        workdir=scoped_config.workdir, github_token="fake", github_repo="me/fork", dry_run=False
+    )
+    with (
+        patch("mcp_server.tools.subprocess.run") as mock_sub,
+        patch("mcp_server.tools.httpx.post", return_value=response),
+    ):
+        mock_sub.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with pytest.raises(ValueError, match=expected) as excinfo:
+            open_pr("fix/bug-1", "Fix BUG-1", "body", dry_run=False, config=cfg)
+    assert "Branch 'fix/bug-1' was committed" in str(excinfo.value)

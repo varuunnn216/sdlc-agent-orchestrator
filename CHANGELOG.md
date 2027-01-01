@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `open_pr` now reports GitHub's own error when creating the PR fails (e.g. `422: Validation Failed (A pull request already exists ...)`) and says the branch was already committed/pushed, instead of a bare `HTTPStatusError` with no reason.
 - `scripts/reset.py` now refuses a `--workdir` that is a regular file or a symbolic link with a clear usage error, instead of crashing in `rmtree` with `NotADirectoryError` or "Cannot call rmtree on a symbolic link".
 - With `--resume`/`--budget`, `evals/run.py` now ignores unknown keys in `progress.json` and reports a malformed file (bad JSON, wrong shape, missing fields) with its path and how to recover, instead of a `JSONDecodeError`/`TypeError` traceback.
 - `evals/run.py --case` now accepts any casing or surrounding spaces (`bug-6` runs as `BUG-6`, so its result and `--resume` key match) and rejects an unknown ID with a usage error before pacing or starting an agent run.

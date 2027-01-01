@@ -315,6 +315,24 @@ def run_tests(config: MCPConfig | None = None, timeout: int = 60) -> dict[str, A
     }
 
 
+def _github_error_message(response: httpx.Response) -> str:
+    """GitHub's own explanation of a failed API call, e.g. 'A pull request already exists'."""
+    try:
+        data = response.json()
+    except ValueError:
+        return response.text.strip()[:300] or response.reason_phrase or "no details"
+    if not isinstance(data, dict):
+        return str(data)[:300]
+    message = str(data.get("message") or "no details")
+    details = [
+        str(e.get("message") or e.get("code") or "")
+        for e in data.get("errors") or []
+        if isinstance(e, dict)
+    ]
+    details = [d for d in details if d]
+    return f"{message} ({'; '.join(details)})" if details else message
+
+
 def open_pr(
     branch: str,
     title: str,
@@ -364,7 +382,8 @@ def open_pr(
     _git(cfg, "checkout", "-B", branch)
     _git(cfg, "add", "-A")
     _git(cfg, "commit", "--allow-empty", "-m", title)
-    if "origin" in _git(cfg, "remote").split():
+    pushed = "origin" in _git(cfg, "remote").split()
+    if pushed:
         _git(cfg, "push", "-u", "origin", branch)
 
     response = httpx.post(
@@ -376,7 +395,14 @@ def open_pr(
         json={"title": title, "head": branch, "base": base_branch, "body": body},
         timeout=30.0,
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ValueError(
+            f"GitHub refused to open the PR ({exc.response.status_code}): "
+            f"{_github_error_message(exc.response)}. Branch {branch!r} was committed"
+            f"{' and pushed' if pushed else ''}; fix the problem and retry, or open the PR by hand."
+        ) from None
     data = response.json()
     return {
         "dry_run": False,
