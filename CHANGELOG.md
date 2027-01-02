@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- `.env.example` now lists the optional tuning and deployment settings the code reads (`MAX_TOKENS_PER_RUN`, `LLM_SHORT_RETRY_MAX_S`, `CONTEXT_COMPACTION`, `APP_ENV`, `ALLOWED_ORIGINS`, `TRUST_PROXY`, `TRUSTED_IP_HEADER`) with their defaults.
 - Resuming, approving or rejecting a run now reports a malformed `logs/<run_id>.json` with its path and the JSON error or missing fields, and ignores unknown step keys, instead of a bare `JSONDecodeError`, `KeyError` or `TypeError`.
 - With `SDLC_PROTECT_TESTS` on, existing tests under `tests/` or `__tests__/` directories and `*.spec.*` files are now read-only too, not just `test/` folders and `*.test.*` files, so an agent can no longer fake a pass by editing them.
 - A malformed `backlog/bugs.json` or `stories.json` now fails with the file's path and the line and column of the JSON error, and a file that isn't a list of objects is rejected, instead of a bare `JSONDecodeError` or an `AttributeError` from a dict's keys being treated as work items.
