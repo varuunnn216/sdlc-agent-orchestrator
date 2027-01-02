@@ -6,7 +6,7 @@ import json
 import os
 import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,38 @@ class StepLog:
     timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
+_STEP_FIELDS = {f.name for f in fields(StepLog)}
+_REQUIRED_STEP_FIELDS = {"step_index", "phase", "tool", "args", "result"}
+
+
+def _load_saved_log(path: Path) -> tuple[list[StepLog], dict[str, Any]]:
+    """Read a saved run log back, or raise ValueError naming the file and the problem.
+
+    Unknown step keys (e.g. from a newer version) are ignored rather than crashing.
+    """
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"Run log {path} is not valid JSON (line {exc.lineno}, column {exc.colno}: "
+            f"{exc.msg}). Fix or delete it to continue."
+        ) from None
+    steps = saved.get("steps", []) if isinstance(saved, dict) else None
+    metadata = saved.get("metadata", {}) if isinstance(saved, dict) else None
+    if (
+        not isinstance(steps, list)
+        or not isinstance(metadata, dict)
+        or not all(isinstance(s, dict) and _REQUIRED_STEP_FIELDS <= s.keys() for s in steps)
+    ):
+        raise ValueError(
+            f"Run log {path} is malformed: expected an object with a 'steps' list "
+            f"(each with {', '.join(sorted(_REQUIRED_STEP_FIELDS))}) and a 'metadata' object. "
+            "Fix or delete it to continue."
+        )
+    loaded = [StepLog(**{k: v for k, v in s.items() if k in _STEP_FIELDS}) for s in steps]
+    return loaded, metadata
+
+
 class RunLogger:
     """Collects steps for a run and persists them as JSON."""
 
@@ -52,9 +84,7 @@ class RunLogger:
         self.metadata: dict[str, Any] = {}
         path = log_dir / f"{run_id}.json"
         if resume and path.exists():
-            saved = json.loads(path.read_text(encoding="utf-8"))
-            self.steps = [StepLog(**s) for s in saved["steps"]]
-            self.metadata = saved["metadata"]
+            self.steps, self.metadata = _load_saved_log(path)
 
     def record(
         self,
