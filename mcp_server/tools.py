@@ -17,6 +17,9 @@ DEFAULT_WORKDIR = REPO_ROOT / ".work" / "sample-app"
 FORBIDDEN_SEGMENTS = {".git", "node_modules"}
 # Files that decide whether the tests pass. An agent that can edit them can fake a pass.
 TEST_CONFIG_PREFIXES = ("package.json", "package-lock.json", "vite.config.", "vitest.", "tsconfig")
+# Directory names and file-name markers Vitest's default include/exclude treat as tests.
+TEST_DIR_NAMES = {"test", "tests", "__tests__"}
+TEST_FILE_MARKERS = (".test.", ".spec.")
 MAX_SEARCH_RESULTS = 50
 MAX_SEARCH_FILE_BYTES = 500_000
 INTERNAL_KEYS = {"patch_file", "test_file"}
@@ -249,7 +252,10 @@ def _is_protected(cfg: MCPConfig, target: Path) -> bool:
     if target.name.startswith(TEST_CONFIG_PREFIXES):
         return True
     rel = target.relative_to(cfg.workdir.resolve()).as_posix()
-    is_test = "/test/" in f"/{rel}" or ".test." in target.name
+    parts = rel.split("/")
+    is_test = any(part in TEST_DIR_NAMES for part in parts[:-1]) or any(
+        marker in target.name for marker in TEST_FILE_MARKERS
+    )
     return is_test and bool(_git(cfg, "ls-tree", "--name-only", "HEAD", "--", rel).strip())
 
 

@@ -406,3 +406,30 @@ def test_malformed_backlog_file_reports_path(tmp_path: Path, content: str, expec
         list_work_items(config=cfg)
     with pytest.raises(ValueError, match=expected):
         get_work_item("BUG-1", config=cfg)
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "src/test/cart.test.ts",
+        "src/tests/helpers.ts",
+        "src/__tests__/App.tsx",
+        "src/utils/cart.spec.ts",
+        "src/utils/cart.test.ts",
+    ],
+)
+def test_protect_tests_covers_common_test_locations(tmp_path: Path, rel: str) -> None:
+    workdir = tmp_path / "workdir"
+    target = workdir / rel
+    target.parent.mkdir(parents=True)
+    target.write_text("// existing test\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t",
+                                                 "commit", "-qm", "init"]):
+        subprocess.run(["git", *args], cwd=workdir, check=True)
+    cfg = MCPConfig(workdir=workdir, dry_run=True, protect_tests=True)
+
+    with pytest.raises(ValueError, match="read-only"):
+        write_file(rel, "// faked pass\n", config=cfg)
+    # New test files and non-test sources stay writable.
+    write_file("src/tests/new.test.ts", "// new\n", config=cfg)
+    write_file("src/utils/testing.ts", "export {}\n", config=cfg)

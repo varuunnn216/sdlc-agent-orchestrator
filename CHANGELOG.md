@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `sdlc-agent-orchestrator` are documented in this file.
 
 ## Unreleased
+- With `SDLC_PROTECT_TESTS` on, existing tests under `tests/` or `__tests__/` directories and `*.spec.*` files are now read-only too, not just `test/` folders and `*.test.*` files, so an agent can no longer fake a pass by editing them.
 - A malformed `backlog/bugs.json` or `stories.json` now fails with the file's path and the line and column of the JSON error, and a file that isn't a list of objects is rejected, instead of a bare `JSONDecodeError` or an `AttributeError` from a dict's keys being treated as work items.
 - MCP `read_file` on a directory (e.g. `src`) now says it is a directory and points to `list_files`, instead of a misleading `File not found`.
 - `open_pr` now reports GitHub's own error when creating the PR fails (e.g. `422: Validation Failed (A pull request already exists ...)`) and says the branch was already committed/pushed, instead of a bare `HTTPStatusError` with no reason.
